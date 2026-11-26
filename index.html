@@ -162,6 +162,8 @@ $("#status-close").addEventListener("click", () => {
   status("");
 });
 const bridge = () => window.webkit.messageHandlers.cubi;
+// Only a browser (serve.py's bridge.js) says what it cannot do; in Cubi there is no cubiHost.
+const NO_CALENDAR = window.cubiHost?.calendar === false;
 
 // `quiet`: a look the user did not ask for (the brief poll) says nothing unless it fails, so what is
 // on screen stays.
@@ -492,7 +494,8 @@ function renderOverview() {
 function reviewBanner(s) {
   const when = s.reviewDay === state.today ? "今天是 review 日" : `review 日是 ${esc(s.reviewDay)}（${weekday(s.reviewDay)}），這一期到 ${esc(s.end)}`;
   const ev = s.reviewEvent, time = t => new Date(t * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  const calendar = !state.config.reviewEventStart ? `<span class="cubi-muted">沒有設定 review 事件時間，不寫行事曆</span>`
+  const calendar = NO_CALENDAR ? `<span class="cubi-muted">瀏覽器版不寫行事曆，要寫請用 Cubi 開這個面板</span>`
+    : !state.config.reviewEventStart ? `<span class="cubi-muted">沒有設定 review 事件時間，不寫行事曆</span>`
     : `<span class="cubi-muted">${ev ? `行事曆事件已送出（${esc(time(ev.start))}）` : "行事曆事件還沒送出"}</span>
        ${ev ? `<button class="cubi-btn small" id="review-resend" title="行事曆上沒看到事件時用：下一分鐘再寫一次。舊事件若被移動過，或 review 日、時段設定改過，行事曆上會多出一筆，請手動刪除舊的。">重新寫入行事曆</button>` : ""}`;
   return `<div class="cubi-card"><div class="cubi-row">${ic("review")}<b>${when}</b>${calendar}<span class="cubi-spacer"></span>
@@ -742,7 +745,7 @@ function timeForm(at) {
   const p = pendingTime;
   const over = `<span class="cubi-muted over-note">${ic("info", 13)} ${OVER_SESSION}</span>`;
   const kinds = `<select id="t-kind">${["開發", "會議", "討論", "其他"].map(k => `<option ${k === p.kind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
-  const cal = `<label class="grp"><input id="t-cal" type="checkbox" ${p.calendar ? "checked" : ""}> 寫進行事曆</label>`;
+  const cal = `<label class="grp"><input id="t-cal" type="checkbox" ${p.calendar ? "checked" : ""}> 寫進行事曆${NO_CALENDAR ? "（要用 Cubi 開才會寫）" : ""}</label>`;
   const buttons = `<span class="grp actions"><button class="cubi-btn primary" id="t-save">加</button><button class="cubi-btn" id="t-cancel">取消</button></span>`;
   const start = `<span class="grp"><label for="t-start">開始</label><input id="t-start" type="datetime-local" value="${esc(p.start)}"><button class="cubi-btn" id="t-now" title="填回現在往前推所填時數">現在</button></span>`;
   const hours = `<span class="grp"><input id="t-hours" type="number" min="0.02" max="24" step="0.25" value="${esc(p.hours)}" style="width:80px"> 小時</span>`;
