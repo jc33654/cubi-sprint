@@ -127,7 +127,10 @@ def command(data_dir, directory, prompt, read_dirs, actions):
         raise ValueError(f"動作名稱有英數、.、_、- 以外的字元，受限模式沒辦法只放行它：{'、'.join(actions)}")
     for folder in [directory] + list(read_dirs):
         check_code_dir(folder, "Claude Code session ")
-    parts = ["cd", quote(directory), "&&", "claude", "--restricted", "--permission-mode", "dontAsk", "--strict-mcp-config",
+    # Test or moved data (serve.py started with CUBI_SPRINT_DIR): the session, and the handback it
+    # runs, get it too, or the answer would go to the default folder and never reach this panel.
+    data_env = [f"CUBI_SPRINT_DIR={quote(os.environ['CUBI_SPRINT_DIR'])}"] if os.environ.get("CUBI_SPRINT_DIR") else []
+    parts = ["cd", quote(directory), "&&"] + data_env + ["claude", "--restricted", "--permission-mode", "dontAsk", "--strict-mcp-config",
              "--disable-slash-commands", "--tools", quote(TOOLS), "--settings", quote(write_settings(data_dir, directory))]
     for folder in read_dirs:
         parts += ["--add-dir", quote(folder)]

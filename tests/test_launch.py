@@ -95,6 +95,7 @@ class CommandTests(unittest.TestCase):
         (self.code / ".claude" / "settings.json").write_text(json.dumps({"permissions": {"deny": ["Read(/secrets/**)"]}}))
         self.env = mock.patch.dict(os.environ, {"HOME": str(self.home), "SPRINT_HANDBACK": str(self.handback), "SPRINT_HOST": "browser"})
         self.env.start()
+        os.environ.pop("CUBI_SPRINT_DIR", None)   # restored with the rest at stop
 
     def tearDown(self):
         self.env.stop()
@@ -114,6 +115,12 @@ class CommandTests(unittest.TestCase):
         written = json.loads(Path(settings).read_text())
         self.assertEqual(written["permissions"]["deny"], ["Read(~/.claude/notes/**)", f"Read(/{self.code}/secrets/**)"])
         self.assertNotIn("allow", json.dumps(written))
+
+    def test_a_data_folder_of_its_own_goes_with_the_session(self):
+        odd = str(self.data / "it's $(touch PWNED) `x`")
+        with mock.patch.dict(os.environ, {"CUBI_SPRINT_DIR": odd}):
+            words = shlex.split(self.make())
+        self.assertEqual(words[:5], ["cd", str(self.code), "&&", f"CUBI_SPRINT_DIR={odd}", "claude"])
 
     def test_no_command_when_it_could_not_hold(self):
         cases = [({"SPRINT_HANDBACK": str(self.handback.parent / "with space" / "sprint-handback")}, "空白"),

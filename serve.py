@@ -23,6 +23,10 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# Run as /usr/bin/python3 -I serve.py, its own folder is not on the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ticker  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 # Cubi's limits (ToolPlugin.textLimit, ToolRunner.outputLimit).
 TEXT_LIMIT = 262_144
@@ -261,8 +265,12 @@ def serve(port=0, folder=HERE, reveal=show_in_finder):
 def main():
     parser = argparse.ArgumentParser(description="The sprint panel in a browser, on this Mac only.")
     parser.add_argument("--no-open", action="store_true", help="print the address, do not open a browser")
+    parser.add_argument("--no-tick", action="store_true", help="do not run sprint's minute tick (tests)")
     opts = parser.parse_args()
     server, token = serve()
+    tick = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))["tick"]
+    commands = load_commands(HERE)
+    stop_ticks = ticker.start(lambda arg: run(commands[tick["action"]], [arg], HERE), tick["every"]) if not opts.no_tick else None
     url = f"http://127.0.0.1:{server.server_address[1]}/#t={token}"
     print(f"sprint 面板：{url}\n關掉這個視窗或按 Ctrl-C 就停止。", flush=True)
     if not opts.no_open:
@@ -271,6 +279,8 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    if stop_ticks:
+        stop_ticks.set()
     server.server_close()
 
 
