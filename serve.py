@@ -82,12 +82,13 @@ def _drain(pipe, limit, into, kill):
 
 def run(command, args, folder, reveal=show_in_finder):
     """As Cubi's ToolRunner: `$N` words take argument N, `stdin` names the argument fed on stdin,
-    no shell, in the plugin's folder, without CUBI_BIN (there is no cubi here). Past the output
+    no shell, in the plugin's folder, without CUBI_BIN (there is no cubi here) and with SPRINT_HOST. Past the output
     limit the command is killed, not read to its end. `reveal`: the output names a file to show in
     Finder; only an absolute path to an existing file is shown."""
     argv = [args[int(w[1:]) - 1] if re.fullmatch(r"\$\d+", w) else w for w in command["run"]]
     stdin = args[command["stdin"] - 1].encode() if command["stdin"] else b""
-    env = {k: v for k, v in os.environ.items() if k != "CUBI_BIN"}
+    # SPRINT_HOST tells sprint it runs here: a restricted session is a command to paste (launch.py).
+    env = {k: v for k, v in os.environ.items() if k != "CUBI_BIN"} | {"SPRINT_HOST": "browser"}
     p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          cwd=folder, env=env, start_new_session=True)
     out, err = [b"", False], [b"", False]

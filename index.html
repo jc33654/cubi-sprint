@@ -1099,6 +1099,35 @@ function sayAiLate() {
   const text = aiLate();
   if (text && !aiLateClosed) { aiLateText = text; status(text, true); }
 }
+// Cubi opens the restricted session itself (its own confirmation first). In a browser (serve.py)
+// there is no Cubi: the command to paste into a terminal is shown instead, and "pasted" counts as
+// Cubi's 開啟. Built with textContent and value only: the command carries the prompt.
+const openRestricted = b => window.cubiHost?.sessionNew === false ? pasteCommand(b)
+  : bridge().postMessage({ action: "session.new", args: [JSON.stringify({ directory: b.directory, prompt: b.prompt, restricted: true, readDirs: b.readDirs, allowActions: b.allowActions })] });
+function pasteCommand(b) {
+  if (!b.command) return Promise.resolve({ ok: false, err: "沒有拿到要貼的指令" });
+  return new Promise(done => {
+    const el = (tag, props) => Object.assign(document.createElement(tag), props);
+    const box = el("div", { className: "cubi-card paste-box" });
+    box.style.cssText = "position:fixed;left:50%;top:12%;transform:translateX(-50%);width:min(760px,92vw);z-index:900;box-shadow:0 12px 40px rgba(0,0,0,.25)";
+    const text = el("textarea", { readOnly: true, value: b.command });
+    text.style.cssText = "width:100%;min-height:140px;font:12px/1.45 ui-monospace,Menlo,monospace;margin:10px 0";
+    const copy = el("button", { className: "cubi-btn primary", textContent: "複製" });
+    const pasted = el("button", { className: "cubi-btn", textContent: "貼好了，開始等" });
+    const cancel = el("button", { className: "cubi-btn", textContent: "取消" });
+    const finish = r => { box.remove(); done(r); };
+    copy.onclick = () => { text.select(); navigator.clipboard.writeText(b.command).then(() => { copy.textContent = "已複製"; }, () => { copy.textContent = "請按 ⌘C"; }); };
+    pasted.onclick = () => finish({ ok: true });
+    cancel.onclick = () => finish({ ok: false, cancelled: true });
+    const row = el("div", { className: "cubi-row" });
+    row.append(copy, el("span", { className: "cubi-spacer" }), pasted, cancel);
+    box.append(el("div", { className: "cubi-card-title", textContent: "在終端機貼上這一行，開一個受限的 Claude Code session" }),
+      el("div", { className: "cubi-muted", textContent: `它只能讀 ${b.directory} 與資料檔，只能跑寫回面板的那一條指令。這裡沒有 Cubi 替你把關，貼之前請看過整行。` }),
+      text, row);
+    document.body.append(box);
+    text.focus(); text.select();
+  });
+}
 // Opens one restricted session for `key` and starts waiting for it. False when it was not opened
 // (refused, cancelled): then nothing is left waiting for it.
 // Opened, or why not ("" when the user cancelled cubi's confirmation): a batch says it at the end.
@@ -1107,7 +1136,7 @@ async function openEstimate(key) {
   try { b = await call("estimate.brief", { key }); } catch (e) { return { ok: false, why: String(e.message || e) }; }
   status(`${key}：正在開 Claude Code…`);
   let r;
-  try { r = await bridge().postMessage({ action: "session.new", args: [JSON.stringify({ directory: b.directory, prompt: b.prompt, restricted: true, readDirs: b.readDirs, allowActions: b.allowActions })] }); }
+  try { r = await openRestricted(b); }
   catch (e) { r = { ok: false, err: String(e.message || e) }; }
   if (!r.ok) {
     // estimate.brief already marked it as asked: let it go, or ✨ would stay off for the hour.
@@ -1184,7 +1213,7 @@ async function openSession(action, payload, snapshot, late, done, again = "") {
   try { b = await call(action, payload); } catch (_) { return; }
   status("正在開 Claude Code…");
   let r;
-  try { r = await bridge().postMessage({ action: "session.new", args: [JSON.stringify({ directory: b.directory, prompt: b.prompt, restricted: true, readDirs: b.readDirs, allowActions: b.allowActions })] }); }
+  try { r = await openRestricted(b); }
   catch (e) { status(String(e.message || e), true); return; }
   if (!r.ok) { status(r.cancelled ? "" : (r.err || "開不了 session"), !r.cancelled); return; }
   status(`已在 ${b.directory} 開 session；每 30 秒看一次，寫好就出現（資料檔 ${b.file}）`);

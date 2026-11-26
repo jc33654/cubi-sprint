@@ -3,6 +3,8 @@ import os
 
 import review
 from common import dry_run, rows_for, target_sprint
+from handback import in_browser
+from launch import command as launch_command
 from panel import panel_state
 from store import empty_review
 
@@ -65,7 +67,8 @@ def review_export(store, p):
 
 def review_brief(store, p):
     """Write the data file for a Claude Code session and say where to open it; the panel then
-    asks cubi (built-in session.new) to open a restricted session with `prompt`."""
+    asks cubi (built-in session.new) to open a restricted session with `prompt`. In the browser
+    version, also the command to paste for that session, made before anything is written."""
     s = target_sprint(store, p)
     directory = os.path.expanduser(store.config["reviewSessionDir"])
     if not os.path.isdir(directory):
@@ -73,10 +76,13 @@ def review_brief(store, p):
     rows = rows_for(store, s)
     folder = brief_dir(store)
     data_path = os.path.join(folder, f"{s['label']}-data.md")
-    with open(data_path, "w", encoding="utf-8") as f:
-        f.write(review.brief(s, rows, review.metrics(rows, store.no_ticket_work(s)), cubi_binary()))
     # The session is opened restricted (the data holds text other people wrote in Jira) and is
     # never asked anything: it may read `readDirs`, run the one action in `allowActions` to hand
     # the result back, and nothing else.
-    return {"directory": directory, "prompt": review.brief_prompt(s, data_path), "file": data_path,
-            "readDirs": [folder], "allowActions": ["review.update"]}
+    out = {"directory": directory, "prompt": review.brief_prompt(s, data_path), "file": data_path,
+           "readDirs": [folder], "allowActions": ["review.update"]}
+    if in_browser():
+        out["command"] = launch_command(str(store.root), directory, out["prompt"], out["readDirs"], out["allowActions"])
+    with open(data_path, "w", encoding="utf-8") as f:
+        f.write(review.brief(s, rows, review.metrics(rows, store.no_ticket_work(s)), cubi_binary()))
+    return out

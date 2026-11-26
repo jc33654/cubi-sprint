@@ -10,12 +10,9 @@
     history.replaceState(null, "", location.pathname);
   }
   var token = sessionStorage.getItem("sprint-token") || "";
-  // Cubi's built-ins, and what needs one to be any use: answered here, never sent.
-  var needsCubi = {
-    "session.new": "開 Claude Code session 需要 Cubi",
-    "estimate.brief": "瀏覽器版還不能開 AI 估點，請用 Cubi 開這個面板",
-    "review.brief": "瀏覽器版還不能用 Claude 整理，請用 Cubi 開這個面板"
-  };
+  // Cubi's built-ins: answered here, never sent. The panel shows a command to paste instead of
+  // asking for session.new (cubiHost.sessionNew false).
+  var needsCubi = { "session.new": "開 Claude Code session 需要 Cubi" };
   window.cubiHost = { sessionNew: false, calendar: false };
   function postMessage(body) {
     if (needsCubi[body.action]) return Promise.resolve({ ok: false, out: "", err: needsCubi[body.action] });

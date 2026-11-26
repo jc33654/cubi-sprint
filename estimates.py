@@ -9,8 +9,9 @@ import time
 import common
 import review
 from common import known_key
-from handback import REFUSED_NOTE, THIRD_PARTY_CLOSE, THIRD_PARTY_OPEN, WRITE_BACK_RULES, third_party, write_back_command
+from handback import REFUSED_NOTE, THIRD_PARTY_CLOSE, THIRD_PARTY_OPEN, in_browser, third_party, write_back_command, write_back_rules
 from jira import adf_text
+from launch import command as launch_command
 from panel import check_code_dir, panel_state
 from reviews import brief_dir, cubi_binary
 from tickets import parse_estimate
@@ -37,21 +38,25 @@ def session_dir(store, key):
 
 def estimate_brief(store, p):
     """Write the data file for one ticket and say where to open the session; the panel then asks
-    cubi (built-in session.new) for a restricted session that may run estimate.suggest only.
-    Jira is asked without the lock held."""
+    cubi (built-in session.new) for a restricted session that may run estimate.suggest only. In the
+    browser version, also the command to paste for that session, made first: when it cannot be
+    made, nothing is written and Jira is not asked. Jira is asked without the lock held."""
     key = known_key(store, p.get("key"))
     if review.ai_waiting(store.tickets[key].get("suggestion")):
         raise ValueError("已在估，要重開請先按「不等了」")
     directory = session_dir(store, key)
-    j = common.jira(store)
-    issue = store.away(lambda: j.issue(key, ["summary", "status", "issuetype", "description"]))
     folder = brief_dir(store)
     data_path = os.path.join(folder, f"{key}-estimate.md")
+    out = {"directory": directory, "prompt": brief_prompt(key, data_path), "file": data_path,
+           "readDirs": [folder], "allowActions": ["estimate.suggest"]}
+    if in_browser():
+        out["command"] = launch_command(str(store.root), directory, out["prompt"], out["readDirs"], out["allowActions"])
+    j = common.jira(store)
+    issue = store.away(lambda: j.issue(key, ["summary", "status", "issuetype", "description"]))
     with open(data_path, "w", encoding="utf-8") as f:
         f.write(brief(store, key, issue.get("fields") or {}, cubi_binary()))
     store.ticket(key)["suggestion"] = {"pending": True, "asked": time.time()}
-    return {"directory": directory, "prompt": brief_prompt(key, data_path), "file": data_path,
-            "readDirs": [folder], "allowActions": ["estimate.suggest"]}
+    return out
 
 
 def estimate_suggest(store, p):
@@ -124,7 +129,7 @@ def brief(store, key, fields, cubi, now=None):
     lines += ["", THIRD_PARTY_CLOSE, "", "## 寫回面板", "",
               "估好之後，把下面的 JSON 填好（points 是數字、confidence 是 高／中／低），用這個指令送回 Cubi 的 sprint 面板。繁體中文。", "",
               "```sh", write_back_command(cubi, json.dumps(template, ensure_ascii=False, indent=2), "estimate.suggest"), "```", ""]
-    lines += WRITE_BACK_RULES + [REFUSED_NOTE + "估點要使用者在面板按「採用」才會寫進 Jira，你不用也不能自己寫。"]
+    lines += write_back_rules() + [REFUSED_NOTE + "估點要使用者在面板按「採用」才會寫進 Jira，你不用也不能自己寫。"]
     return "\n".join(lines) + "\n"
 
 

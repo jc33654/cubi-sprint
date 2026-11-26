@@ -1,0 +1,41 @@
+#!/usr/bin/python3 -I
+"""The one command a restricted Claude Code session opened from the browser version may run (its
+allow rule names this file): hands an AI estimate or a review back to sprint, as
+`cubi --tool-run sprint <action> '<JSON>'` does for a session Cubi opened. Nothing else.
+
+Installed at a path an allow rule can name as it is (~/.config/cubi-sprint/bin/sprint-handback):
+the plugin's own folder has a space in it. PLUGIN is where the plugin is installed."""
+import os
+import subprocess
+import sys
+
+PLUGIN = "~/Library/Application Support/cubi/plugins/sprint"
+# The actions the manifest marks "sessionAllowed": true.
+ACTIONS = ("estimate.suggest", "review.update")
+# Cubi's ToolPlugin.textLimit, counted in UTF-8 bytes.
+TEXT_LIMIT = 262_144
+
+
+def main(argv, plugin=PLUGIN):
+    if len(argv) != 3 or argv[1] not in ACTIONS:
+        print(f"sprint-handback：只收 {' 或 '.join(ACTIONS)}，加上一個 JSON 參數", file=sys.stderr)
+        return 64
+    try:
+        payload = argv[2].encode("utf-8")
+    except UnicodeEncodeError:
+        print("sprint-handback：參數不是合法的文字", file=sys.stderr)
+        return 65
+    if len(payload) > TEXT_LIMIT:
+        print(f"sprint-handback：內容超過 {TEXT_LIMIT // 1024} KB", file=sys.stderr)
+        return 65
+    folder = os.path.expanduser(plugin)
+    script = os.path.join(folder, "sprint.py")
+    if not os.path.isfile(script):
+        print(f"sprint-handback：找不到 sprint 套件（{script}），請重新執行安裝", file=sys.stderr)
+        return 69
+    env = {k: v for k, v in os.environ.items() if k not in ("CUBI_BIN", "SPRINT_HOST")}
+    return subprocess.run(["/usr/bin/python3", script, argv[1]], input=payload, cwd=folder, env=env).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

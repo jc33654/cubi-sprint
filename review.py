@@ -4,7 +4,7 @@ import json
 import time
 from datetime import date, datetime, timedelta
 
-from handback import THIRD_PARTY_CLOSE, THIRD_PARTY_OPEN, REFUSED_NOTE, WRITE_BACK_RULES, third_party, write_back_command  # noqa: F401
+from handback import THIRD_PARTY_CLOSE, THIRD_PARTY_OPEN, REFUSED_NOTE, WRITE_BACK_RULES, third_party, write_back_command, write_back_rules  # noqa: F401
 
 
 CATEGORIES = ("提早／準時完成", "超時完成", "未完成", "超時未完成", "未估點")
@@ -287,7 +287,7 @@ def brief(sprint, rows, m, cubi, now=None):
               "繁體中文。", "",
               "```sh",
               write_back_command(cubi, json.dumps(template, ensure_ascii=False, indent=2)),
-              "```", ""] + WRITE_BACK_RULES + [REFUSED_NOTE + "完整回顧的 Markdown 由使用者在面板按「匯出 Markdown」產生。"]
+              "```", ""] + write_back_rules() + [REFUSED_NOTE + "完整回顧的 Markdown 由使用者在面板按「匯出 Markdown」產生。"]
     return "\n".join(lines) + "\n"
 
 
