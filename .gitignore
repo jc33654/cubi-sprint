@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# Release assets, built by scripts; not tracked
+dist/
