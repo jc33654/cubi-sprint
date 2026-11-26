@@ -1,4 +1,4 @@
-"""Work items: a name of the user's own (「小工具開發」) a session is bound to instead of tickets.
+"""Work items: a name of the user's own (「內部工具維護」) a session is bound to instead of tickets.
 
 A session has tickets or one work item, never both. A work item is a ticket with no Jira key:
 every record with no ticket is under one (those written before that rule stay under none). Its
@@ -20,7 +20,7 @@ def item_name(text):
     """The name as it is kept (spaces squeezed), or ValueError saying why it cannot be one."""
     name = " ".join(str(text or "").split())
     if not name:
-        raise ValueError("要綁什麼？填單號，或自己取的工作項目名稱（例如「小工具開發」）")
+        raise ValueError("要綁什麼？填單號，或自己取的工作項目名稱（例如「內部工具維護」）")
     if len(name) > ITEM_MAX:
         raise ValueError(f"工作項目名稱最多 {ITEM_MAX} 個字")
     if KEY_RE.search(name.upper()):

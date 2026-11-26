@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+"""Starts the browser version for the Sprint app (app/Sprint.applescript): serve.py in the
+background, tied to the app (--owner: it stops when the app ends, quit or crashed), and prints the
+server's pid and the panel's address on two lines, for the app to open and watch. The address
+carries the token: it reaches the app on this pipe only, never anyone's argv.
+
+    sprint-app <the app's pid>
+
+The server's own messages (a failed tick, say) go to serve.log in the data folder."""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+PLUGIN = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PLUGIN))
+import ticker  # noqa: E402
+
+FIRST_LINE = "sprint 面板："
+
+
+def main(argv):
+    if len(argv) != 2 or not re.fullmatch(r"[1-9][0-9]{0,9}", argv[1]):
+        print("用法：sprint-app <app 的 pid>", file=sys.stderr)
+        return 64
+    folder = ticker.data_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    log_path = folder / "serve.log"
+    log = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    start = os.lseek(log, 0, os.SEEK_END)
+    server = subprocess.Popen(["/usr/bin/python3", "-I", str(PLUGIN / "serve.py"), "--no-open", "--owner", argv[1]],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, cwd=PLUGIN,
+                              start_new_session=True, text=True)
+    os.close(log)
+    first = server.stdout.readline()
+    server.stdout.close()
+    if not first.startswith(FIRST_LINE):
+        server.wait()
+        with open(log_path, encoding="utf-8", errors="replace") as f:
+            f.seek(start)
+            print(f.read().strip() or f"serve.py 結束了（{server.returncode}），沒有說原因", file=sys.stderr)
+        return 1
+    print(server.pid)
+    print(first[len(FIRST_LINE):].strip())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

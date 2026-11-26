@@ -15,7 +15,7 @@ from store import Store
 SESSION = {"id": "s1", "name": "PROJ-1", "cwd": None, "segments": []}
 NO_JIRA = "讀不到"
 # How main() words an exception no handler expected (in Chinese since batch 24, the type kept).
-UNHANDLED = re.compile(r"^內部錯誤，請把這段訊息截圖給 RD：[A-Za-z]+(Error|Exception): ")
+UNHANDLED = re.compile(r"^內部錯誤，請把這段訊息截圖回報：[A-Za-z]+(Error|Exception): ")
 
 # action → (payload, what the output must hold, the error it must carry or None)
 CASES = {
@@ -114,7 +114,7 @@ class ActionTests(unittest.TestCase):
         finally:
             sprint.ACTIONS["panel.state"] = real
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(text)["error"], "內部錯誤，請把這段訊息截圖給 RD：TypeError: unsupported operand")
+        self.assertEqual(json.loads(text)["error"], "內部錯誤，請把這段訊息截圖回報：TypeError: unsupported operand")
         self.assertRegex(json.loads(text)["error"], UNHANDLED)                 # what the other tests look for
 
     def test_the_table_the_dispatcher_and_the_manifest_list_the_same_actions(self):

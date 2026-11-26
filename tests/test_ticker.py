@@ -103,6 +103,25 @@ class StartTests(unittest.TestCase):
                 p.communicate()
             self.assertTrue(first.startswith("sprint 面板：http://127.0.0.1:"), first)
 
+    def test_serve_starts_with_its_tick(self):
+        """As a user runs it, tick and all: the first tick (Cubi running or not) leaves it serving."""
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, HOME=tmp, CUBI_SPRINT_DIR=os.path.join(tmp, "data"))
+            p = subprocess.Popen(["/usr/bin/python3", "-I", str(serve.HERE / "serve.py"), "--no-open"], cwd=tmp, env=env,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                first = p.stdout.readline()
+                # A tick opens the store, which makes its lock file (the server's own is .serve.lock).
+                ticked = wait_until(lambda: os.path.exists(os.path.join(tmp, "data", ".lock")) or ticker.cubi_running())
+                time.sleep(0.5)
+                alive = p.poll() is None
+            finally:
+                p.kill()
+                p.communicate()
+            self.assertTrue(first.startswith("sprint 面板：http://127.0.0.1:"), first)
+            self.assertTrue(ticked)
+            self.assertTrue(alive)
+
 
 class RealTickTests(unittest.TestCase):
     def test_the_real_tick_runs_on_test_data_and_never_reaches_jira(self):

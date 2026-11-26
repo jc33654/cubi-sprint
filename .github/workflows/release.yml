@@ -1,0 +1,44 @@
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: macos-26
+    permissions:
+      contents: write # the release upload, nothing else
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # main's history, to place the tag
+
+      # Only what is on main is released.
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "$GITHUB_REF_NAME is not on main" >&2; exit 1; }
+
+      - run: sh scripts/check.sh
+
+      - run: sh scripts/build.sh dist
+
+      # Install the asset about to be published the way a user will (checksum, file list, the
+      # Sprint app built), into a HOME of its own.
+      - name: Install the asset into a fresh HOME
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/home"
+          HOME="$RUNNER_TEMP/home" SPRINT_LOCAL_ZIP=dist/sprint.zip bash scripts/install.sh
+          test -f "$RUNNER_TEMP/home/Library/Application Support/cubi/plugins/sprint/sprint.py"
+          test -x "$RUNNER_TEMP/home/.config/cubi-sprint/bin/sprint-handback"
+          codesign --verify --strict "$RUNNER_TEMP/home/Applications/Sprint.app"
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: |
+            dist/sprint.zip
+            dist/sprint.zip.sha256
+          generate_release_notes: true

@@ -522,7 +522,7 @@ function sessionCard() {
       return `<tr><td>${link(k)}</td><td class="clip">${esc(t.summary || "")}</td><td class="num"><input type="number" min="0" max="100" value="${b.shares[k] ?? ""}" data-share="${esc(k)}" style="width:64px" title="時數分給這張單的比例"> %</td>
         <td class="num"><button class="cubi-btn icon" data-unbind="${esc(k)}" title="解除">${ic("x", 14)}</button></td></tr>`; }).join("") + `</tbody></table>` : `<div class="cubi-muted">還沒綁單號或工作項目。</div>`}
     <div class="cubi-row" style="margin-top:10px"><input id="bind-key" placeholder="單號（可多個）或工作項目名稱" size="24"><button class="cubi-btn small" id="bind-btn">${ic("plus", 13)}綁定</button>
-      <span class="cubi-muted">${b.item ? "綁了工作項目，名稱與分支裡的單號先不自動綁" : `自動抓到：${esc(b.auto.join(" ") || "沒有")}`}</span>${tip("名稱、分支、目錄（" + (b.cwd || "?") + "）裡的單號會自動綁；多張單時數預設平分。填的不是單號，就是自己取的工作項目（例如「小工具開發」）。單號和工作項目只能二選一")}</div></div>`;
+      <span class="cubi-muted">${b.item ? "綁了工作項目，名稱與分支裡的單號先不自動綁" : `自動抓到：${esc(b.auto.join(" ") || "沒有")}`}</span>${tip("名稱、分支、目錄（" + (b.cwd || "?") + "）裡的單號會自動綁；多張單時數預設平分。填的不是單號，就是自己取的工作項目（例如「內部工具維護」）。單號和工作項目只能二選一")}</div></div>`;
 }
 
 // Every session's bound tickets, to unbind from any of them (the island card lists eight).
@@ -750,7 +750,7 @@ function timeForm(at) {
   const start = `<span class="grp"><label for="t-start">開始</label><input id="t-start" type="datetime-local" value="${esc(p.start)}"><button class="cubi-btn" id="t-now" title="填回現在往前推所填時數">現在</button></span>`;
   const hours = `<span class="grp"><input id="t-hours" type="number" min="0.02" max="24" step="0.25" value="${esc(p.hours)}" style="width:80px"> 小時</span>`;
   if (p.fresh || p.item) {
-    const head = p.fresh ? `<b>新工作項目</b><input id="t-item" placeholder="名稱（例如 小工具開發）" maxlength="24" value="${esc(p.itemName)}" size="22" aria-label="工作項目名稱">
+    const head = p.fresh ? `<b>新工作項目</b><input id="t-item" placeholder="名稱（例如 內部工具維護）" maxlength="24" value="${esc(p.itemName)}" size="22" aria-label="工作項目名稱">
       <label class="grp" title="這個項目所有時間（session 自動記的、補記、計時）算不算進上方投入；之後在下方「工作項目」可以改"><input id="t-item-counted" type="checkbox" ${p.itemCounted ? "checked" : ""}> 算進 sprint 投入</label><span class="brk"></span>`
       : `<b title="${esc(p.item)}">補記時間：「${esc(p.item)}」</b>`;
     return `<div class="cubi-inline cubi-row" data-time-form="${esc(at)}">${head}
@@ -905,7 +905,7 @@ function bindOverview(el) {
     if (startField && !startField.value) return status(START_EMPTY, true);
     keepTimeForm(); const p = pendingTime;
     if (!(Number(p.hours) > 0)) return status("時數要填大於 0 的數字（例如 1 或 0.5）", true);
-    if (p.fresh && !p.itemName.trim()) return status("新工作項目要取一個名字（例如 小工具開發）", true);
+    if (p.fresh && !p.itemName.trim()) return status("新工作項目要取一個名字（例如 內部工具維護）", true);
     pendingTime = null;
     const minutes = Math.round(Number(p.hours) * 60);
     const payload = p.item === null ? { key: p.key, minutes, kind: p.kind, note: p.note, calendar: p.calendar, ...(p.more ? { start: p.start } : {}) }
@@ -1308,7 +1308,7 @@ function renderSettings() {
       ${field("actualPointsField", "實際點數欄位", "留空就只存本機；填了表格才有寫回")}
       ${field("actualHoursField", "實際時數欄位", "Jira 上放實際時數的數字欄位（customfield_…）。填了工單那列才有「寫回時數」；留空就不寫")}
       <div class="cubi-field"><label for="c-autoPushHours">自動寫回時數 ${tip("開了以後，停止計時、新增／修改／刪除手動時段時，那張單的總投入時數會在一分鐘內自己寫進上面那個欄位，蓋掉 Jira 原有的數字（別人手填的也會被蓋掉）。要先填實際時數欄位才有作用")}</label>
-        <label class="cubi-row" style="gap:6px"><input id="c-autoPushHours" type="checkbox" ${c.autoPushHours ? "checked" : ""}> 開</label></div>
+        <label class="cubi-row" style="gap:6px"><input id="c-autoPushHours" type="checkbox" style="width:auto" ${c.autoPushHours ? "checked" : ""}> 開</label></div>
     </div>${state.netrcFound ? "" : `<div class="cubi-row" style="margin-top:10px"><span class="cubi-pill danger">找不到帳密檔</span></div>`}
     <div class="cubi-section-title">同步</div><div class="cubi-form">
       <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-jql">JQL ${tip("本期會送出：" + sent)}</label><input id="c-jql" value="${esc(c.jql ?? "")}"></div>

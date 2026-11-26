@@ -9,6 +9,7 @@ but the manifest's commands runs: none of Cubi's built-ins (session.new and the 
 
     /usr/bin/python3 serve.py            opens the panel in the default browser
     /usr/bin/python3 serve.py --no-open  prints the address only
+    (the Sprint app starts it through bin/sprint-app, with --owner)
 """
 import argparse
 import hmac
@@ -266,8 +267,17 @@ def main():
     parser = argparse.ArgumentParser(description="The sprint panel in a browser, on this Mac only.")
     parser.add_argument("--no-open", action="store_true", help="print the address, do not open a browser")
     parser.add_argument("--no-tick", action="store_true", help="do not run sprint's minute tick (tests)")
+    parser.add_argument("--owner", type=int, help="stop when this process ends (the Sprint app, bin/sprint-app)")
     opts = parser.parse_args()
+    lock = ticker.hold_lock(ticker.data_dir())
+    if lock is None:
+        sys.exit("sprint 面板已經開著了：同一份資料只能開一個（Sprint app 或另一個終端機視窗）")
     server, token = serve()
+    if opts.owner is not None:
+        try:
+            ticker.watch_owner(opts.owner, server.shutdown)
+        except ValueError as e:
+            sys.exit(f"--owner：{e}")
     tick = json.loads((HERE / "manifest.json").read_text(encoding="utf-8"))["tick"]
     commands = load_commands(HERE)
     stop_ticks = ticker.start(lambda arg: run(commands[tick["action"]], [arg], HERE), tick["every"]) if not opts.no_tick else None
