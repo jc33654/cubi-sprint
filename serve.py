@@ -209,6 +209,10 @@ def handler(folder, commands, token, reveal=show_in_finder):
                 return self.send(200, page(folder, nonce).encode(), "text/html; charset=utf-8", nonce)
             if path in STATIC:
                 return self.send(200, (HERE / STATIC[path]).read_bytes(), "text/javascript; charset=utf-8")
+            # The page asks this every few seconds: any answer means the server is still here
+            # (bridge.js). Nothing in it, nothing done, so no token: what it tells, GET / tells too.
+            if path == "/ping":
+                return self.send(204, b"", "text/plain; charset=utf-8")
             self.refuse(404, "not found")
 
         def do_POST(self):

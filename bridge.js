@@ -14,21 +14,44 @@
   // asking for session.new (cubiHost.sessionNew false).
   var needsCubi = { "session.new": "開 Claude Code session 需要 Cubi" };
   window.cubiHost = { sessionNew: false, calendar: false };
-  // Opening Sprint again (its Dock icon) opens another tab on the same server. The newest tab is the
-  // one in use: an older one hears it, tries to close, and otherwise sends nothing more, so two tabs
-  // never change the data at once. The page shows `moved` (event "sprintmoved") and stops its timers.
+  // A tab is done when Sprint was opened again (its Dock icon opens a newer tab, the one in use) or
+  // when its server has ended (Sprint quit). It tries to close and otherwise sends nothing more, so
+  // two tabs never change the data at once. The page shows `moved` (event "sprintmoved") and stops
+  // its timers.
   var moved = "";
-  var me = { born: performance.timeOrigin, id: Math.random() };
-  var newer = function (m) { return m.born > me.born || (m.born === me.born && m.id > me.id); };
   var tabs = new BroadcastChannel("sprint-tabs");
-  tabs.onmessage = function (e) {
-    if (moved || !e.data || !newer(e.data)) return;
-    moved = "已在新分頁開啟，可以關掉這一頁";
+  var beat = null;
+  function end(text) {
+    if (moved) return;
+    moved = text;
     tabs.close();
+    clearInterval(beat);
     window.close();
     window.dispatchEvent(new CustomEvent("sprintmoved", { detail: moved }));
+  }
+  var me = { born: performance.timeOrigin, id: Math.random() };
+  var newer = function (m) { return m.born > me.born || (m.born === me.born && m.id > me.id); };
+  tabs.onmessage = function (e) {
+    if (e.data && newer(e.data)) end("已在新分頁開啟，可以關掉這一頁");
   };
   tabs.postMessage(me);
+  // The server has ended when it cannot be reached at all, PING_MISSES times in a row; any answer,
+  // whatever its status, means it is there, and a slow one only waits. Misses count only once a ping
+  // has got through: where something blocks /ping from the start, the tab just stays, as before.
+  var PING_EVERY = 2000, PING_MISSES = 3;
+  var reached = false, misses = 0, waiting = false;
+  beat = setInterval(function () {
+    if (waiting || moved) return;
+    waiting = true;
+    fetch("/ping", { cache: "no-store" }).then(function () {
+      waiting = false;
+      reached = true;
+      misses = 0;
+    }, function () {
+      waiting = false;
+      if (reached && ++misses >= PING_MISSES) end("Sprint 已結束，可以關掉這一頁");
+    });
+  }, PING_EVERY);
   function postMessage(body) {
     if (moved) return Promise.resolve({ ok: false, out: "", err: moved });
     if (needsCubi[body.action]) return Promise.resolve({ ok: false, out: "", err: needsCubi[body.action] });

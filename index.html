@@ -1354,7 +1354,8 @@ fitNav();
 for (const el of [$(".cubi-app"), $("#tab-overview")]) fitObserver.observe(el);
 const ticking = setInterval(() => state && state.timers.length && document.querySelectorAll(".timer[data-since]").forEach(t => { const secs = Date.now() / 1000 - Number(t.dataset.since); t.textContent = clock(secs); t.classList.toggle("long", secs > 8 * 3600); }), 1000);
 window.addEventListener("cubisession", () => { session = window.cubiSession || null; refresh(); });
-// A browser only (bridge.js): Sprint was opened again in a newer tab, which is the one in use now.
+// A browser only (bridge.js): Sprint was opened again in a newer tab, which is the one in use now,
+// or Sprint has quit and its server is gone.
 window.addEventListener("sprintmoved", e => {
   for (const t of [ticking, aiPoll, briefPoll]) clearInterval(t);
   clearTimeout(briefLate); clearTimeout(statusTimer);

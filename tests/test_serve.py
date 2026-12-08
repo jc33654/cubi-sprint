@@ -220,10 +220,18 @@ class ServeTests(unittest.TestCase):
 
     # ---- what is served
 
-    def test_only_the_page_and_its_two_scripts_are_served(self):
+    def test_only_the_page_its_two_scripts_and_ping_are_served(self):
         for path in ["/", "/bridge.js", "/cubi-kit.js"]:
             with self.subTest(path=path):
                 self.assertEqual(self.s.get(path)[0], 200)
+        self.assertEqual(self.s.get("/ping")[0], 204)
+        for path in ["/ping?x", "//ping"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.s.get(path)[0], 404)
+        self.assertEqual(self.s.get("/ping", method="HEAD")[0], 501)
+        self.assertEqual(self.s.post(self.ok, path="/ping")[0], 404)
+        self.assertEqual(self.s.get("/ping", host=f"localhost:{self.s.port}")[0], 403)
+        self.assertEqual(self.s.get("/ping", host=f"127.0.0.1:{self.s.port + 1}")[0], 403)
         for path in ["/?x", "/index.html", "/bridge.js?x", "//bridge.js", "/%2e%2e/serve.py", "/..%2fserve.py",
                      "/..\\serve.py", "/probe.py", "/manifest.json", "/serve.py", "/tests/test_serve.py", "*"]:
             with self.subTest(path=path):
@@ -236,6 +244,15 @@ class ServeTests(unittest.TestCase):
                 self.assertGreaterEqual(status, 400)
                 self.assertNotIn(b"ran.log", reply)
         self.assertEqual(self.s.get("/", host=f"localhost:{self.s.port}")[0], 403)
+
+    def test_ping_says_only_that_the_server_is_there(self):
+        status, reply = self.s.raw(f"GET /ping HTTP/1.1\r\nHost: 127.0.0.1:{self.s.port}\r\nOrigin: https://evil.example\r\n\r\n")
+        head, body = reply.split(b"\r\n\r\n", 1)
+        self.assertEqual(status, 204)
+        self.assertEqual(body, b"")
+        self.assertIn(b"Cache-Control: no-store", head.split(b"\r\n"))
+        self.assertNotIn(b"access-control-allow-origin", head.lower())
+        self.assertEqual(self.runs(), [])
 
     def test_every_page_has_its_own_nonce_on_its_one_script(self):
         pages = [self.s.get("/")[1] for _ in range(2)]
