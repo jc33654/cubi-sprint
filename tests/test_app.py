@@ -4,6 +4,7 @@ is. The app here is a stand-in process (/bin/sleep): what the server watches is 
 data folder are temporary; Jira is never reached (no netrc there)."""
 import http.client
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -17,6 +18,8 @@ import store
 import ticker
 
 LAUNCHER = serve.HERE / "bin" / "sprint-app"
+# A server's tick, from this working tree (manifest.json's "tick"), as pgrep -f sees it.
+TICK = re.escape(str(serve.HERE / "sprint.py")) + " tick$"
 
 
 def gone(pid, seconds=5):
@@ -29,6 +32,21 @@ def gone(pid, seconds=5):
             return True
         time.sleep(0.05)
     return False
+
+
+def none_run(pattern, seconds=30):
+    """Returns once no process's arguments match `pattern` (pgrep -f); an AssertionError naming them
+    past `seconds`. A server's tick (sprint.py tick) runs in a session of its own and outlives the
+    server, writing Python's bytecode cache into HOME (~/Library/Caches/com.apple.python): a test's
+    temporary HOME is removed only once none runs."""
+    end = time.monotonic() + seconds
+    while True:
+        left = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True, text=True).stdout.split()
+        if not left:
+            return
+        if time.monotonic() > end:
+            raise AssertionError(f"{seconds} 秒後還在跑：{' '.join(left)}")
+        time.sleep(0.05)
 
 
 class AppTests(unittest.TestCase):
@@ -46,6 +64,9 @@ class AppTests(unittest.TestCase):
                 pass
         self.owner.kill()
         self.owner.wait()
+        for pid in self.servers:
+            self.assertTrue(gone(pid), pid)
+        none_run(TICK)
         self.tmp.cleanup()
 
     def launch(self, owner):

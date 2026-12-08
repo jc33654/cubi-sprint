@@ -16,6 +16,7 @@ import autopush
 import serve
 import ticker
 from store import Store
+from tests.test_app import TICK, none_run
 
 
 def wait_until(check, seconds=5):
@@ -118,6 +119,7 @@ class StartTests(unittest.TestCase):
             finally:
                 p.kill()
                 p.communicate()
+                none_run(TICK)
             self.assertTrue(first.startswith("sprint 面板：http://127.0.0.1:"), first)
             self.assertTrue(ticked)
             self.assertTrue(alive)

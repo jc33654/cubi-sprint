@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.test_app import none_run
+
 REPO = Path(__file__).resolve().parent.parent
 FILES = re.search(r"^FILES='(.*?)'$", (REPO / "scripts" / "install.sh").read_text(encoding="utf-8"), re.S | re.M).group(1).split("\n")
 WORK = re.compile(r"在 (/\S+/sprint-install\.[A-Za-z0-9]+)（")
@@ -139,6 +141,9 @@ class InstallTests(unittest.TestCase):
         finally:
             owner.kill()   # the server goes with it (tests/test_app.py)
             owner.wait()
+            # Not at once, and its tick outlives it (tests/test_app.py none_run): this plugin's
+            # path is in both's arguments.
+            none_run(re.escape(str(self.plugin)))
         self.assertEqual(p.returncode, 1)
         self.assertIn("瀏覽器版的 sprint 正在跑", p.stderr)
         self.assertEqual((self.plugin / "mine.txt").read_text(), "still here")
