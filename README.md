@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/in
 | `~/Applications/Sprint.app` | 開瀏覽器版的 app，在你的 Mac 上用 macOS 內建的 `osacompile` 現做（不是下載來的）。那個位置已有別的 Sprint.app 時什麼都不裝 |
 
 - 指定版本：`SPRINT_VERSION=v0.1.0`；用自己打包的 zip：`SPRINT_LOCAL_ZIP=dist/sprint.zip`（旁邊要有 `sprint.zip.sha256`）。
-- 有 Cubi：裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。
+- 有 Cubi：需要 Cubi 0.3.0 以上（更早的 Cubi 沒有實測過）。裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。只用瀏覽器版就不用裝 Cubi。
 - 沒有 Cubi：打開「應用程式」裡的 Sprint（在家目錄的「應用程式」資料夾，Spotlight 搜「Sprint」也找得到）。Dock 上出現 Sprint 圖示、瀏覽器開出面板；點 Dock 上的圖示會在新分頁再開一次面板，舊的分頁會自己關掉；瀏覽器不讓它關的話，舊分頁會寫「已在新分頁開啟，可以關掉這一頁」，停止更新、也不再動資料。要停止就在 Dock 上的 Sprint 圖示按右鍵 → 結束。Sprint 沒有自己的視窗，按 ⌘Q 結束的是當時在最前面的瀏覽器，不是 Sprint。
 - 第一次跑 `/usr/bin/python3` 時，沒裝過 Xcode 命令列工具的 Mac 會先請你安裝，裝完再打開一次。
 - 不用 Sprint app 也行：在終端機執行 `/usr/bin/python3 "$HOME/Library/Application Support/cubi/plugins/sprint/serve.py"`，關掉視窗或按 Ctrl-C 就停止。同一份資料同時只能開一個（Sprint app 或終端機）。
@@ -128,7 +128,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/in
 
 ## 從 Cubi 內建的 sprint 升級
 
-Cubi 0.2.x 從原始碼裝的 sprint 跟這裡是同一份：安裝位置、`id`、資料都一樣，跑一次上面的安裝指令就好，再到 Cubi 設定頁「插件 → 重新載入」。綁定、時數、設定、AI 估點的放行規則都沿用。
+Cubi 0.2.x 從原始碼裝的 sprint 跟這裡是同一份：安裝位置、`id`、資料都一樣。先把 Cubi 升到 0.3.0，再跑一次上面的安裝指令，到 Cubi 設定頁「插件 → 重新載入」。綁定、時數、設定、AI 估點的放行規則都沿用。
 
 ## 開發
 
@@ -141,7 +141,8 @@ Cubi 0.2.x 從原始碼裝的 sprint 跟這裡是同一份：安裝位置、`id`
   ```
 - 示範資料：`/usr/bin/python3 -I scripts/demo_data.py <新的資料夾>`，再 `CUBI_SPRINT_DIR=<那個資料夾> /usr/bin/python3 serve.py`。
 - 截圖：`sh scripts/shots.sh docs/screenshots`（示範資料、暫存的 HOME、螢幕外的視窗，需要 Xcode 命令列工具的 `swiftc`）。
-- 發版：在 main 上打 `vX.Y.Z` tag，`release.yml` 跑測試、打包、照使用者的方式裝一次，再把 `sprint.zip` 與 `.sha256` 掛到 Release。
+- 圖示：`swift scripts/icon.swift app/Sprint.icns`（改了畫法才要跑，要有 Xcode 命令列工具；產生的檔要 commit；在同一版 macOS 上產生同一份檔）。
+- 發版：在 main 上打 `vX.Y.Z` tag，`release.yml` 跑測試、打包、照使用者的方式裝一次，再把 `sprint.zip` 與 `.sha256` 掛到 Release。Release notes 是自動產生的，發佈後在 Release 頁編輯，第一行加上「當 Cubi 的套件用需要 Cubi 0.3.0 以上；瀏覽器版不需要 Cubi」。
 
 ![總覽（深色）](docs/screenshots/overview-dark.png)
 

@@ -6,8 +6,8 @@
 // Cubiii, amber, leaning into a dash with speed lines, on the Cubi app icon's dark tile. Each size
 // is drawn at its own pixel size (no downscaling), with CoreGraphics only: nothing is shown and no
 // app is started. Sizes stop at 256 px (128 pt @2x, the Dock's largest), which keeps the zip small;
-// Finder scales up from that past 128 pt. The same drawing gives the same bytes, so a run reproduces
-// the repo's file.
+// Finder scales up from that past 128 pt. On the same macOS version the same drawing gives the same
+// bytes (checked on 26.6), so a run there reproduces the repo's file.
 import CoreGraphics
 import Foundation
 import ImageIO
