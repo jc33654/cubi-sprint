@@ -9,7 +9,7 @@
 ## 兩種用法
 
 - **Cubi 的套件**：面板在 Cubi 裡開，session 的綁定、自動記時、計時、行事曆、AI 估點都能用。
-- **瀏覽器版**：沒裝 Cubi 也能用。打開「Sprint」app，它在這台 Mac 上起一個只有自己連得到的小伺服器，用預設瀏覽器打開同一個面板；結束 Sprint app（⌘Q）就停止。
+- **瀏覽器版**：沒裝 Cubi 也能用。打開「Sprint」app，它在這台 Mac 上起一個只有自己連得到的小伺服器，用預設瀏覽器打開同一個面板；在 Dock 上的 Sprint 圖示按右鍵 → 結束，就停止。
 
 同一份資料兩邊共用（`~/Library/Application Support/cubi/sprint/`），可以換著用。
 
@@ -38,7 +38,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/in
 
 - 指定版本：`SPRINT_VERSION=v0.1.0`；用自己打包的 zip：`SPRINT_LOCAL_ZIP=dist/sprint.zip`（旁邊要有 `sprint.zip.sha256`）。
 - 有 Cubi：裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。
-- 沒有 Cubi：打開「應用程式」裡的 Sprint（在家目錄的「應用程式」資料夾，Spotlight 搜「Sprint」也找得到）。Dock 上出現 Sprint 圖示、瀏覽器開出面板；點 Dock 上的圖示會再開一次面板，⌘Q 就停止。
+- 沒有 Cubi：打開「應用程式」裡的 Sprint（在家目錄的「應用程式」資料夾，Spotlight 搜「Sprint」也找得到）。Dock 上出現 Sprint 圖示、瀏覽器開出面板；點 Dock 上的圖示會在新分頁再開一次面板，舊的分頁會自己關掉；瀏覽器不讓它關的話，舊分頁會寫「已在新分頁開啟，可以關掉這一頁」，停止更新、也不再動資料。要停止就在 Dock 上的 Sprint 圖示按右鍵 → 結束。Sprint 沒有自己的視窗，按 ⌘Q 結束的是當時在最前面的瀏覽器，不是 Sprint。
 - 第一次跑 `/usr/bin/python3` 時，沒裝過 Xcode 命令列工具的 Mac 會先請你安裝，裝完再打開一次。
 - 不用 Sprint app 也行：在終端機執行 `/usr/bin/python3 "$HOME/Library/Application Support/cubi/plugins/sprint/serve.py"`，關掉視窗或按 Ctrl-C 就停止。同一份資料同時只能開一個（Sprint app 或終端機）。
 

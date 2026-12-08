@@ -14,7 +14,23 @@
   // asking for session.new (cubiHost.sessionNew false).
   var needsCubi = { "session.new": "開 Claude Code session 需要 Cubi" };
   window.cubiHost = { sessionNew: false, calendar: false };
+  // Opening Sprint again (its Dock icon) opens another tab on the same server. The newest tab is the
+  // one in use: an older one hears it, tries to close, and otherwise sends nothing more, so two tabs
+  // never change the data at once. The page shows `moved` (event "sprintmoved") and stops its timers.
+  var moved = "";
+  var me = { born: performance.timeOrigin, id: Math.random() };
+  var newer = function (m) { return m.born > me.born || (m.born === me.born && m.id > me.id); };
+  var tabs = new BroadcastChannel("sprint-tabs");
+  tabs.onmessage = function (e) {
+    if (moved || !e.data || !newer(e.data)) return;
+    moved = "已在新分頁開啟，可以關掉這一頁";
+    tabs.close();
+    window.close();
+    window.dispatchEvent(new CustomEvent("sprintmoved", { detail: moved }));
+  };
+  tabs.postMessage(me);
   function postMessage(body) {
+    if (moved) return Promise.resolve({ ok: false, out: "", err: moved });
     if (needsCubi[body.action]) return Promise.resolve({ ok: false, out: "", err: needsCubi[body.action] });
     return fetch("/call", {
       method: "POST",

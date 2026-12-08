@@ -105,6 +105,9 @@
     background: none; border: 0; border-radius: 8px; padding: 0; color: inherit; cursor: pointer; line-height: 0; opacity: .8; }
   #status-close[hidden] { display: none; }
   #status-close:hover { opacity: 1; background: rgba(255,255,255,.18); }
+  #moved { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: var(--cubi-bg); color: var(--cubi-ink); font-size: 16px; text-align: center; }
+  #moved[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -122,6 +125,7 @@
   </main>
 </div>
 <div class="cubi-status" id="status" hidden><div id="status-body"><span id="status-text"></span><details id="status-detail" hidden><summary>明細</summary><div id="status-lines"></div></details></div><button type="button" id="status-close" title="關閉" aria-label="關閉" hidden></button></div>
+<div id="moved" role="alert" hidden></div>
 <script>
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -1348,8 +1352,16 @@ $("#brand").title = "Sprint";
 document.querySelectorAll(".cubi-nav-item").forEach(b => { const [i, t] = TABS[b.dataset.tab]; b.innerHTML = ic(i) + `<span class="nav-t">${t}</span>`; b.title = t; b.addEventListener("click", () => showTab(b.dataset.tab)); });
 fitNav();
 for (const el of [$(".cubi-app"), $("#tab-overview")]) fitObserver.observe(el);
-setInterval(() => state && state.timers.length && document.querySelectorAll(".timer[data-since]").forEach(t => { const secs = Date.now() / 1000 - Number(t.dataset.since); t.textContent = clock(secs); t.classList.toggle("long", secs > 8 * 3600); }), 1000);
+const ticking = setInterval(() => state && state.timers.length && document.querySelectorAll(".timer[data-since]").forEach(t => { const secs = Date.now() / 1000 - Number(t.dataset.since); t.textContent = clock(secs); t.classList.toggle("long", secs > 8 * 3600); }), 1000);
 window.addEventListener("cubisession", () => { session = window.cubiSession || null; refresh(); });
+// A browser only (bridge.js): Sprint was opened again in a newer tab, which is the one in use now.
+window.addEventListener("sprintmoved", e => {
+  for (const t of [ticking, aiPoll, briefPoll]) clearInterval(t);
+  clearTimeout(briefLate); clearTimeout(statusTimer);
+  aiPoll = briefPoll = null;
+  $(".cubi-app").inert = true; $("#status").hidden = true;
+  $("#moved").textContent = e.detail; $("#moved").hidden = false;
+});
 refresh();
 </script>
 </body>
