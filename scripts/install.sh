@@ -22,6 +22,7 @@ APP_ID="cc.dotdot.cubi-sprint"
 # Exactly what scripts/build.sh packs (it reads this list).
 FILES='sprint/LICENSE
 sprint/app/Sprint.applescript
+sprint/app/Sprint.icns
 sprint/autopush.py
 sprint/bin/sprint-app
 sprint/bin/sprint-handback
@@ -115,6 +116,13 @@ main() {
     echo "$said" >&2
     echo "Sprint app 編譯失敗，沒有安裝" >&2
     exit 1
+  fi
+  # Sprint's own icon (scripts/icon.swift draws it). osacompile's asset catalog, named by
+  # CFBundleIconName, wins over applet.icns, so both go; the Dock is left alone.
+  cp "$plugin/app/Sprint.icns" "$work/Sprint.app/Contents/Resources/applet.icns"
+  rm -f "$work/Sprint.app/Contents/Resources/Assets.car"
+  if /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$work/Sprint.app/Contents/Info.plist" >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$work/Sprint.app/Contents/Info.plist"
   fi
   # osacompile on this macOS writes no identifier; one that does gets it replaced.
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $APP_ID" "$work/Sprint.app/Contents/Info.plist" 2>/dev/null \

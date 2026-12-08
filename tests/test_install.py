@@ -85,6 +85,13 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.handback.stat().st_mode & 0o777, 0o755)
         self.assertEqual(plist(self.app, "CFBundleIdentifier"), "cc.dotdot.cubi-sprint")
         self.assertEqual(plist(self.app, "OSAAppletStayOpen"), "true")
+        self.assertEqual(plist(self.app, "CFBundleIconFile"), "applet")
+        resources = self.app / "Contents" / "Resources"
+        self.assertEqual((resources / "applet.icns").read_bytes(), (REPO / "app" / "Sprint.icns").read_bytes())
+        self.assertFalse((resources / "Assets.car").exists())
+        info = subprocess.run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIconName", str(self.app / "Contents" / "Info.plist")],
+                              capture_output=True, text=True)
+        self.assertIn("Does Not Exist", info.stderr)
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(self.app)], check=True)
         self.assertFalse((self.home / "Library/Application Support/cubi/sprint").exists())
         self.assertEqual(len(self.works), 1)
