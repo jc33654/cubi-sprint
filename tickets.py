@@ -144,9 +144,28 @@ def worked_hours(store, key):
     return round(store.hours_by_key().get(key, {}).get("total", 0.0) / 3600, 2)
 
 
+def jira_hours_now(j, key, field):
+    """What Jira holds in the actual-hours field right now: (True, hours) when the answer has the
+    field (hours None when it is empty or not a number), (False, None) when it does not: not
+    readable, which is not the same as empty."""
+    f = (j.issue(key, [field]) or {}).get("fields") or {}
+    if field not in f:
+        return False, None
+    value = f[field]
+    return True, float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def jira_ahead(jira_hours, hours):
+    """Jira has JIRA_AHEAD_HOURS or more over `hours`: put in by hand, not to be written over unasked.
+    A threshold, not "more": hours here are rounded to 0.01, and that must never hold a ticket."""
+    return jira_hours is not None and round(jira_hours - hours, 2) >= common.JIRA_AHEAD_HOURS
+
+
 def hours_push(store, p):
-    """Set the ticket's actual-hours field in Jira to the hours worked on it. It replaces what is
-    there (pressing twice gives the same number), someone else's figure included."""
+    """Set the ticket's actual-hours field in Jira to the hours worked on it (pressing twice gives
+    the same number). Jira's figure is read first: where it is well over the hours worked here (put
+    in by hand), nothing is written unless `overwrite` is true, and the panel gets both numbers
+    (`hoursAsk`) to ask first."""
     field = jira_field(store, "actualHoursField", "實際時數欄位")
     if not field:
         raise ValueError("設定裡沒有「實際時數欄位」")
@@ -154,11 +173,29 @@ def hours_push(store, p):
     hours = worked_hours(store, key)
     if hours <= 0:
         raise ValueError("這張單還沒有投入時數")
+    overwrite = p.get("overwrite") is True
     j = common.jira(store)
+
+    def write():
+        if not overwrite:
+            _, now = jira_hours_now(j, key, field)
+            if jira_ahead(now, hours):
+                return now
+        j.set_field(key, field, hours)
+        return None
     try:
-        store.away(lambda: j.set_field(key, field, hours))
+        ahead = store.away(write)
     except JiraError as e:
         raise field_refused(e, field, "實際時數")
+    ticket = store.ticket(key)
+    if ahead is not None:
+        ticket["jiraHours"] = ahead
+        state = panel_state(store, p)
+        state["hoursAsk"] = {"key": key, "jira": ahead, "hours": hours, "less": round(ahead - hours, 2)}
+        return state
+    # What Jira has now: the panel's mark and the automatic write go by it until the next sync.
+    ticket["jiraHours"] = hours
+    ticket.pop("hoursPush", None)
     return panel_state(store, p)
 
 

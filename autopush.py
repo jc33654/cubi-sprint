@@ -5,7 +5,7 @@ import time
 
 import common
 from jira import Jira, JiraError
-from tickets import worked_hours
+from tickets import jira_ahead, jira_hours_now, worked_hours
 
 REQUEST_TIMEOUT = 5      # seconds Jira gets per ticket
 PER_TICK = 3             # tickets written in one tick at most
@@ -59,12 +59,17 @@ def waiting(store):
 
 
 def status(store):
-    """For the panel: which tickets still wait, and what went wrong last for those that failed."""
+    """For the panel: which tickets still wait, what went wrong last for those that failed, and the
+    ones held because Jira has more than was worked here (`held`: key, Jira's hours, the hours here).
+    A held ticket waits for the user: hours booked on it, 重試 (retry: read again, held again while
+    Jira still has more) or the button (writes over it once the user agrees)."""
     marks = {k: t["hoursPush"] for k, t in store.tickets.items() if t.get("hoursPush")}
     failed = sorted(((m.get("failedAt") or 0, k, m) for k, m in marks.items() if m.get("error")), reverse=True)
     return {"on": bool(field(store)), "pending": waiting(store),
             "stopped": sorted(k for k, m in marks.items() if m.get("error") and not m.get("pending")),
-            "error": f"{failed[0][1]}：{failed[0][2]['error']}" if failed else None}
+            "error": f"{failed[0][1]}：{failed[0][2]['error']}" if failed else None,
+            "held": [{"key": k, "jira": m["jira"], "hours": worked_hours(store, k)}
+                     for k, m in sorted(marks.items()) if m.get("held") and not m.get("pending")]}
 
 
 def retry(store, now=None):
@@ -88,29 +93,54 @@ def push_waiting(store):
 
     def write():
         started, results = time.monotonic(), {}
+
+        def time_left():
+            # Asked before every request (a ticket is two: read, then write): at worst BUDGET plus
+            # one request's timeout, 10 + 5 = 15 s, inside the 20 s a hook gets.
+            return time.monotonic() - started <= BUDGET
         for key, hours in todo:
-            if time.monotonic() - started > BUDGET:
+            if not time_left():
                 break
             try:
+                seen, now = jira_hours_now(j, key, target)
+                if not seen:
+                    results[key] = ("unreadable", None)
+                    continue
+                if jira_ahead(now, hours):
+                    results[key] = ("held", now)
+                    continue
+                if not time_left():
+                    break
                 j.set_field(key, target, hours)
-                results[key] = None
+                results[key] = ("written", hours)
             except JiraError as e:
-                results[key] = common.field_refused(e, target, "實際時數")
+                results[key] = ("error", common.field_refused(e, target, "實際時數"))
             except Exception as e:  # noqa: BLE001 — an answer that is not JSON (a proxy's page, a login form)…
                 # Whatever goes wrong with one ticket is that ticket's, and worth another try:
                 # tick's own work (the stretches it recorded, the calendar it returns) must not
                 # fail because of it, nor the other tickets of this round.
-                results[key] = JiraError(f"{type(e).__name__}: {e}")
+                results[key] = ("error", JiraError(f"{type(e).__name__}: {e}"))
         return results
     results = store.away(write, save_first=True)
-    for key, error in results.items():
+    # Applied to the files as read again after Jira was asked: nothing written meanwhile is lost.
+    for key, (outcome, value) in results.items():
         ticket = store.tickets.get(key)
         if ticket is None:
             continue
-        if error is None:
+        mark = ticket.get("hoursPush") or {"since": time.time()}
+        if outcome == "written":
             ticket.pop("hoursPush", None)
+            ticket["jiraHours"] = value
+        elif outcome == "held":
+            # Jira has more than was worked here, put in by hand: not written over. It waits for
+            # the user (see status).
+            ticket["jiraHours"] = value
+            ticket["hoursPush"] = {"since": mark.get("since"), "pending": False, "held": True, "jira": value, "failedAt": time.time()}
+        elif outcome == "unreadable":
+            # Not read means not known: never written blind, and not asked again every minute.
+            ticket["hoursPush"] = {**mark, "pending": False, "failedAt": time.time(),
+                                   "error": "讀不到 Jira 上這張單的實際時數欄位（沒有權限，或欄位不在畫面上），所以沒有寫"}
         else:
-            mark = ticket.get("hoursPush") or {"since": time.time()}
             # A refusal stops the retries for this ticket (it is kept, with why, for the panel);
             # anything else — no connection, a timeout, Jira having a bad minute — is tried again.
-            ticket["hoursPush"] = {**mark, "pending": error.code not in FINAL, "error": str(error), "failedAt": time.time()}
+            ticket["hoursPush"] = {**mark, "pending": value.code not in FINAL, "error": str(value), "failedAt": time.time()}

@@ -38,6 +38,11 @@ class FakeJira:
         if key in FakeJira.fail:
             raise FakeJira.fail[key]
 
+    def issue(self, key, fields):
+        # Read before each write (S4a-2): the field there and empty, so every write goes ahead as
+        # before; no clock, not a call (these tests count writes; test_jira_hours times the reads).
+        return {"key": key, "fields": {f: None for f in fields}}
+
 
 class Clock:
     now = 0.0

@@ -215,6 +215,9 @@ class HoursPushTests(unittest.TestCase):
         self.add("2026-11-05T10:00", 90)     # the sprint before
         self.add("2026-11-18T10:00", 120)    # this one
         sprint.hours_push(self.store, {"key": "PROJ-1"})
+        # Saved between the two presses, as each action is its own run (a write now keeps jiraHours).
+        self.store.save()
+        self.store = Store(self.dir.name)
         sprint.hours_push(self.store, {"key": "PROJ-1"})
         self.assertEqual(self.fake.sent, [("PROJ-1", "customfield_20001", 3.5)] * 2)
 
