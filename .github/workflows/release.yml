@@ -10,6 +10,8 @@ permissions:
 jobs:
   release:
     runs-on: macos-26
+    # Far above the one run timed so far (46 s); a hung run stops here instead of at GitHub's 6 hours.
+    timeout-minutes: 15
     permissions:
       contents: write # the release upload, nothing else
     steps:

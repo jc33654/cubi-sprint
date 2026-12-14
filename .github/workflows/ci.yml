@@ -11,6 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: macos-26
+    # About 3× the one successful run timed so far (638 s); a hung run stops here instead of at GitHub's 6 hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # /usr/bin/python3, as on a user's Mac: no setup-python, no dependencies.
