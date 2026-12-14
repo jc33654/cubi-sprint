@@ -3,7 +3,7 @@ import cadence
 import common
 import review
 from common import apply_issue, fetch_tickets, jira_field, target_sprint
-from jira import TICKET_FIELDS, JiraError, parse_issue
+from jira import JiraError, parse_issue
 from panel import panel_state
 
 
@@ -51,8 +51,9 @@ def sprint_sync(store, p):
     jql = store.config["jql"].format(projects=", ".join(projects), project=projects[0] if projects else "", label=s["label"])
     field = jira_field(store, "pointsField", "估點欄位", required=True)
     found, j = [], common.jira(store)
-    for issue in j.search(jql, TICKET_FIELDS + [field]):
-        apply_issue(store, parse_issue(issue, field))
+    issues, hours = common.search_tickets(store, j, jql, field)
+    for issue in issues:
+        apply_issue(store, parse_issue(issue, field, hours))
         found.append(issue["key"])
     if p.get("replace"):
         store.set_sprint_keys(s["label"], found)

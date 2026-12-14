@@ -130,12 +130,14 @@ def adf_text(doc):
     return re.sub(r"\n{3,}", "\n\n", "".join(out)).strip()
 
 
-def parse_issue(issue, points_field):
-    """The part of an issue the plugin keeps."""
+def parse_issue(issue, points_field, hours_field=""):
+    """The part of an issue the plugin keeps. With `hours_field` (only then): the actual hours as a
+    number (`jiraHours`, None when empty or not a number) and whether the answer had the field at all
+    (`jiraHoursSeen`): a field missing from the answer could not be read, which is not the same as empty."""
     f = issue.get("fields", {})
     status = f.get("status") or {}
     points = f.get(points_field)
-    return {
+    parsed = {
         "key": issue["key"],
         "summary": f.get("summary") or "",
         "status": status.get("name") or "",
@@ -146,6 +148,11 @@ def parse_issue(issue, points_field):
         "resolutionDate": (f.get("resolutiondate") or "")[:10] or None,
         "owner": owner(f),
     }
+    if hours_field:
+        hours = f.get(hours_field)
+        parsed["jiraHours"] = float(hours) if isinstance(hours, (int, float)) and not isinstance(hours, bool) else None
+        parsed["jiraHoursSeen"] = hours_field in f
+    return parsed
 
 
 def owner(fields):

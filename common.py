@@ -65,6 +65,48 @@ def jira_field(store, name, label, required=False):
     return value
 
 
+# Jira's actual hours this far over the hours worked here were written there by hand (the hours
+# written from here are rounded to 0.01): the panel says so, and nothing written from here replaces them.
+JIRA_AHEAD_HOURS = 0.25
+
+
+def hours_field(store):
+    """The actual-hours field to read back with a ticket, or '': a setting that is not a field id is
+    not read (a sync must not fail over an optional field; writing it says what is wrong)."""
+    try:
+        return jira_field(store, "actualHoursField", "實際時數欄位")
+    except ValueError:
+        return ""
+
+
+def ticket_fields(points, hours):
+    return TICKET_FIELDS + [points] + ([hours] if hours else [])
+
+
+def search_tickets(store, j, jql, points):
+    """Search with the actual-hours field; when Jira refuses that (400), once more without it.
+    Returns (issues, the hours field the answers were asked for)."""
+    hours = hours_field(store)
+    try:
+        return j.search(jql, ticket_fields(points, hours)), hours
+    except JiraError as e:
+        if e.code != 400 or not hours:
+            raise
+    return j.search(jql, ticket_fields(points, "")), ""
+
+
+def read_issue(store, j, key, points):
+    """One ticket, with the actual-hours field; when Jira refuses that (400), once more without it,
+    so a field it will not give never makes a ticket look gone. Returns (issue, hours field asked for)."""
+    hours = hours_field(store)
+    try:
+        return j.issue(key, ticket_fields(points, hours)), hours
+    except JiraError as e:
+        if e.code != 400 or not hours:
+            raise
+    return j.issue(key, ticket_fields(points, "")), ""
+
+
 def dry_run():
     """cubi's offline renders (CUBI_RENDER) on the user's real data: draw, but change nothing,
     here or in Jira. With test data (CUBI_SPRINT_DIR) a render may write as usual."""
@@ -96,20 +138,20 @@ def fetch_tickets(store, keys, confirm=CONFIRM_PANEL):
         raise ValueError("單號格式不對（要像 PROJ-12）")
     field = jira_field(store, "pointsField", "估點欄位", required=True)
     j = jira(store)
-    fields = TICKET_FIELDS + [field]
     try:
-        issues = j.search(f"key in ({','.join(keys)})", fields)
+        issues, hours = search_tickets(store, j, f"key in ({','.join(keys)})", field)
     except JiraError as e:
         if e.code != 400:
             raise
-        issues = []   # a search that refuses the whole list: every key is then asked for by itself
+        issues, hours = [], ""   # a search that refuses the whole list: every key is then asked for by itself
     seen = set()
     for issue in issues:
-        apply_issue(store, parse_issue(issue, field))
+        apply_issue(store, parse_issue(issue, field, hours))
         seen.add(issue["key"])
     for key in [k for k in keys if k not in seen][:confirm]:
         try:
-            apply_issue(store, parse_issue(j.issue(key, fields), field))
+            issue, asked = read_issue(store, j, key, field)
+            apply_issue(store, parse_issue(issue, field, asked))
         except JiraError as e:
             if e.code not in (400, 404):
                 raise
@@ -148,6 +190,11 @@ def apply_issue(store, parsed):
         t["owner"] = parsed["owner"]
     if parsed["estimate"] is not None:
         t["estimate"] = parsed["estimate"]
+    # Read again on every refresh like the owner: what this answer did not give is not kept.
+    if parsed.get("jiraHours") is None:
+        t.pop("jiraHours", None)
+    else:
+        t["jiraHours"] = parsed["jiraHours"]
     if parsed["done"] and not was_done and not t.get("doneAt"):
         t["doneAt"] = parsed["resolutionDate"] or date.today().isoformat()
     if not parsed["done"]:

@@ -7,7 +7,7 @@ import common
 import review
 from common import KEY_RE, apply_issue, fetch_tickets, field_refused, jira_field, known_key, target_sprint
 from estimate_comment import ask_for, no_field_ask, refuse_while_sending
-from jira import TICKET_FIELDS, JiraError, parse_issue
+from jira import JiraError, parse_issue
 from panel import panel_state
 from reassign import HAND_ADDED, LET_BE, note
 
@@ -111,11 +111,11 @@ def estimate_set(store, p):
                 raise
             return None, None, no_field_ask(j, key, field, e, mine)
         try:
-            return j.issue(key, TICKET_FIELDS + [field]), None, None
+            return common.read_issue(store, j, key, field), None, None
         except JiraError as e:   # written, but the read-back failed: the estimate still stands
             return None, str(e), None
     try:
-        issue, trouble, ask = store.away(write)
+        read, trouble, ask = store.away(write)
     except JiraError as e:
         raise field_refused(e, field, "估點")
     if ask:
@@ -124,8 +124,9 @@ def estimate_set(store, p):
         return panel_state(store, p)
     store.ticket(key).pop("commentAsk", None)
     store.ticket(key).pop("estimateVia", None)
-    if issue:
-        apply_issue(store, parse_issue(issue, field))
+    if read:
+        issue, hours = read
+        apply_issue(store, parse_issue(issue, field, hours))
     # The value just written, not what the read-back said: a cleared field comes back empty, and
     # an empty answer never clears the local estimate (common.apply_issue).
     store.ticket(key)["estimate"] = value

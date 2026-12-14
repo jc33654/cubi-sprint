@@ -9,7 +9,7 @@ import cadence
 import reassign
 import remind
 import review
-from common import FIELD_RE, rows_for
+from common import FIELD_RE, JIRA_AHEAD_HOURS, rows_for
 from store import empty_review
 
 CONFIG_KEYS = ("site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "autoPushHours", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "estimateDirs")
@@ -37,6 +37,7 @@ def panel_state(store, p):
              "items": store.items_overview(sprint)}
     if sprint:
         rows, other = rows_for(store, sprint), store.other_work(sprint["label"])
+        mark_jira_ahead(store, rows)
         item_work = store.item_work(sprint)
         ask = reassign.annotate(store, sprint, rows)
         state["sprint"] = {**{k: sprint.get(k) for k in ("label", "name", "start", "end", "goal")}, "review": {**empty_review(), **(sprint.get("review") or {})},
@@ -53,6 +54,20 @@ def panel_state(store, p):
                            "reviewDue": remind.is_due(sprint, cadence.today()), "reviewEvent": sprint.get("reviewEvent")}
     state.update(proposals(store, sprint), hints=hints(store), hoursPush=autopush.status(store))
     return state
+
+
+def mark_jira_ahead(store, rows):
+    """`jiraAhead` on a row whose actual hours in Jira (as last read) are JIRA_AHEAD_HOURS or more over
+    every hour worked on it here (all sprints, as `tickets.worked_hours` counts and writes them):
+    hours put in Jira by hand, which the panel offers to book here."""
+    totals = store.hours_by_key()
+    for row in rows:
+        jira = store.tickets.get(row["key"], {}).get("jiraHours")
+        if jira is None:
+            continue
+        ahead = round(jira - round(totals.get(row["key"], {}).get("total", 0.0) / 3600, 2), 2)
+        if ahead >= JIRA_AHEAD_HOURS:
+            row["jiraAhead"] = ahead
 
 
 def iso(day):
