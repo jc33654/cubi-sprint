@@ -63,6 +63,9 @@ main() {
 
   local work zip base plugin found app_id pattern running
   work="$(mktemp -d -t sprint-install)"
+  # Not installed (any non-zero end from here on, a refusal or a failed command): one more line, where
+  # this attempt's files are, so they can be looked at. The success path prints its own (at the end).
+  trap "rc=\$?; if [ \"\$rc\" -ne 0 ]; then echo \"這次的暫存檔在 ${work}（系統過幾天會自己清掉）\" >&2; fi" EXIT
   zip="$work/sprint.zip"
 
   if [ -n "${SPRINT_LOCAL_ZIP:-}" ]; then

@@ -16,6 +16,7 @@ from tests.test_app import none_run
 REPO = Path(__file__).resolve().parent.parent
 FILES = re.search(r"^FILES='(.*?)'$", (REPO / "scripts" / "install.sh").read_text(encoding="utf-8"), re.S | re.M).group(1).split("\n")
 WORK = re.compile(r"在 (/\S+/sprint-install\.[A-Za-z0-9]+)（")
+REFUSED_WORK = re.compile(r"^這次的暫存檔在 (/\S+/sprint-install\.[A-Za-z0-9]+)（", re.MULTILINE)
 
 
 def plist(app, key):
@@ -61,10 +62,12 @@ class InstallTests(unittest.TestCase):
         env = dict(os.environ, HOME=str(self.home), SPRINT_LOCAL_ZIP=str(zip_path or self.zip))
         p = subprocess.run(["/bin/bash", str(REPO / "scripts" / "install.sh")], env=env, capture_output=True, text=True, timeout=120)
         self.works += WORK.findall(p.stdout)
-        # A refusal leaves its folder too; it is the newest sprint-install folder.
+        # A refusal leaves its folder too and says which (install.sh's EXIT trap): only that one is
+        # removed, never another run's (two sessions testing at once share the per-user temp folder).
         if p.returncode != 0:
-            temp = Path(subprocess.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, check=True).stdout.strip())
-            self.works.append(max(temp.glob("sprint-install.*"), key=lambda f: f.stat().st_mtime))
+            said = REFUSED_WORK.findall(p.stderr)
+            self.assertEqual(len(said), 1, p.stderr)
+            self.works += said
         return p
 
     def unpacked(self):
