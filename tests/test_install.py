@@ -141,8 +141,8 @@ class InstallTests(unittest.TestCase):
         finally:
             owner.kill()   # the server goes with it (tests/test_app.py)
             owner.wait()
-            # Not at once, and its tick outlives it (tests/test_app.py none_run): this plugin's
-            # path is in both's arguments.
+            # The server does not end at once and its tick outlives it (tests/test_app.py none_run);
+            # both have this plugin's path in their arguments, so wait until nothing matching it runs.
             none_run(re.escape(str(self.plugin)))
         self.assertEqual(p.returncode, 1)
         self.assertIn("瀏覽器版的 sprint 正在跑", p.stderr)

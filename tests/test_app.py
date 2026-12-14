@@ -38,20 +38,25 @@ def none_run(pattern, seconds=30):
     """Returns once no process's arguments match `pattern` (pgrep -f); an AssertionError naming them
     past `seconds`. A server's tick (sprint.py tick) runs in a session of its own and outlives the
     server, writing Python's bytecode cache into HOME (~/Library/Caches/com.apple.python): a test's
-    temporary HOME is removed only once none runs."""
+    temporary HOME is removed only once none runs. The error lists each one's pid and command line
+    (pgrep -fl), so a CI log says what was still running, not only its pid."""
     end = time.monotonic() + seconds
     while True:
-        left = subprocess.run(["/usr/bin/pgrep", "-f", pattern], capture_output=True, text=True).stdout.split()
+        left = subprocess.run(["/usr/bin/pgrep", "-fl", pattern], capture_output=True, text=True).stdout.splitlines()
         if not left:
             return
         if time.monotonic() > end:
-            raise AssertionError(f"{seconds} 秒後還在跑：{' '.join(left)}")
+            raise AssertionError(f"{seconds} 秒後還在跑：{'；'.join(left)}")
         time.sleep(0.05)
 
 
 class AppTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        # Cleanups run after tearDown even when it fails (a server that did not go), last added first:
+        # no tick left, then the temporary HOME removed.
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(none_run, TICK)
         self.env = dict(os.environ, HOME=self.tmp.name, CUBI_SPRINT_DIR=os.path.join(self.tmp.name, "data"))
         self.owner = subprocess.Popen(["/bin/sleep", "60"])
         self.servers = []
@@ -66,8 +71,6 @@ class AppTests(unittest.TestCase):
         self.owner.wait()
         for pid in self.servers:
             self.assertTrue(gone(pid), pid)
-        none_run(TICK)
-        self.tmp.cleanup()
 
     def launch(self, owner):
         p = subprocess.run(["/usr/bin/python3", "-I", str(LAUNCHER), str(owner)], env=self.env,
