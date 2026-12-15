@@ -158,6 +158,7 @@ class StoreTests(unittest.TestCase):
         self.store.ticket("PROJ-1")["notes"] = "備註"
         self.store.save()
         again = Store(self.dir.name)
+        self.addCleanup(again.close)
         self.assertEqual(again.sprints["current"], "Sprint7")
         self.assertEqual(again.sprint("Sprint7")["keys"], ["PROJ-1"])
         self.assertEqual(again.tickets["PROJ-1"]["notes"], "備註")
