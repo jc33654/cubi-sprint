@@ -58,7 +58,7 @@ def panel_state(store, p):
 
 def mark_jira_ahead(store, rows):
     """`jiraAhead` on a row whose actual hours in Jira (as last read) are JIRA_AHEAD_HOURS or more over
-    every hour worked on it here (all sprints, as `tickets.worked_hours` counts and writes them):
+    every hour worked on it here (all sprints, as `common.worked_hours` counts and writes them):
     hours put in Jira by hand, which the panel offers to book here."""
     totals = store.hours_by_key()
     for row in rows:

@@ -70,6 +70,32 @@ def jira_field(store, name, label, required=False):
 JIRA_AHEAD_HOURS = 0.25
 
 
+# What the hours write (tickets.hours_push, autopush) and the panel go by. Here, below both, so
+# autopush needs nothing from tickets (which imports the panel, which imports autopush).
+
+def worked_hours(store, key):
+    """Every hour ever worked on the ticket (all sprints, sessions and manual stretches alike, the
+    same total `remaining` counts from), to two decimals."""
+    return round(store.hours_by_key().get(key, {}).get("total", 0.0) / 3600, 2)
+
+
+def jira_hours_now(j, key, field):
+    """What Jira holds in the actual-hours field right now: (True, hours) when the answer has the
+    field (hours None when it is empty or not a number), (False, None) when it does not: not
+    readable, which is not the same as empty."""
+    f = (j.issue(key, [field]) or {}).get("fields") or {}
+    if field not in f:
+        return False, None
+    value = f[field]
+    return True, float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def jira_ahead(jira_hours, hours):
+    """Jira has JIRA_AHEAD_HOURS or more over `hours`: put in by hand, not to be written over unasked.
+    A threshold, not "more": hours here are rounded to 0.01, and that must never hold a ticket."""
+    return jira_hours is not None and round(jira_hours - hours, 2) >= JIRA_AHEAD_HOURS
+
+
 def hours_field(store):
     """The actual-hours field to read back with a ticket, or '': a setting that is not a field id is
     not read (a sync must not fail over an optional field; writing it says what is wrong)."""

@@ -4,8 +4,8 @@ data lock while Jira is asked."""
 import time
 
 import common
+from common import jira_ahead, jira_hours_now, worked_hours
 from jira import Jira, JiraError
-from tickets import jira_ahead, jira_hours_now, worked_hours
 
 REQUEST_TIMEOUT = 5      # seconds Jira gets per ticket
 PER_TICK = 3             # tickets written in one tick at most

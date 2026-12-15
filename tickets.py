@@ -5,7 +5,7 @@ import unicodedata
 
 import common
 import review
-from common import KEY_RE, apply_issue, fetch_tickets, field_refused, jira_field, known_key, target_sprint
+from common import KEY_RE, apply_issue, fetch_tickets, field_refused, jira_ahead, jira_field, jira_hours_now, known_key, target_sprint, worked_hours
 from estimate_comment import ask_for, no_field_ask, refuse_while_sending
 from jira import JiraError, parse_issue
 from panel import panel_state
@@ -136,29 +136,6 @@ def estimate_set(store, p):
     if trouble:
         state["warnings"] = state.get("warnings", []) + [f"估點已寫進 Jira，但回讀工單失敗：{trouble}"]
     return state
-
-
-def worked_hours(store, key):
-    """Every hour ever worked on the ticket (all sprints, sessions and manual stretches alike, the
-    same total `remaining` counts from), to two decimals."""
-    return round(store.hours_by_key().get(key, {}).get("total", 0.0) / 3600, 2)
-
-
-def jira_hours_now(j, key, field):
-    """What Jira holds in the actual-hours field right now: (True, hours) when the answer has the
-    field (hours None when it is empty or not a number), (False, None) when it does not: not
-    readable, which is not the same as empty."""
-    f = (j.issue(key, [field]) or {}).get("fields") or {}
-    if field not in f:
-        return False, None
-    value = f[field]
-    return True, float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-
-
-def jira_ahead(jira_hours, hours):
-    """Jira has JIRA_AHEAD_HOURS or more over `hours`: put in by hand, not to be written over unasked.
-    A threshold, not "more": hours here are rounded to 0.01, and that must never hold a ticket."""
-    return jira_hours is not None and round(jira_hours - hours, 2) >= common.JIRA_AHEAD_HOURS
 
 
 def hours_push(store, p):
