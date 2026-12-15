@@ -766,7 +766,8 @@ function timeFormRow(key) {
 const OVER_SESSION = "同一段時間有 session 在跑的話，以這筆為準：那個 session 綁的單或工作項目會扣掉重疊的時間";
 function timeForm(at) {
   const p = pendingTime;
-  const over = `<span class="cubi-muted over-note">${ic("info", 13)} ${OVER_SESSION}</span>`;
+  const over = `<span class="cubi-muted over-note">${ic("info", 13)} ${OVER_SESSION}</span>`
+    + `<span class="over-note" id="t-overlap" style="color:var(--cubi-warning)">${esc(overlapSaid(p.overlaps))}</span>`;
   const kinds = `<select id="t-kind">${["開發", "會議", "討論", "其他"].map(k => `<option ${k === p.kind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
   const cal = `<label class="grp"><input id="t-cal" type="checkbox" ${p.calendar ? "checked" : ""}> 寫進行事曆${NO_CALENDAR ? "（要用 Cubi 開才會寫）" : ""}</label>`;
   const buttons = `<span class="grp actions"><button class="cubi-btn primary" id="t-save">加</button><button class="cubi-btn" id="t-cancel">取消</button></span>`;
@@ -790,6 +791,31 @@ function timeForm(at) {
         <button class="cubi-btn" id="t-more" title="開始時間、備註、要不要寫進行事曆">進階</button></span>`}
     ${buttons}${over}</div>`;
 }
+// Before 加: what the 補記 being typed takes from session stretches, from time.preview (read only).
+// Asked 0.3 s after the hours or the start last changed; a reply older than the last asked is dropped.
+let previewAsked = 0, previewTimer = null;
+function overlapSaid(list) {
+  return (list || []).map(o => o.label === "沒有綁單" ? `這段與沒有綁單的 session 重疊 ${o.minutes} 分鐘，那段 session 會少掉這些時間`
+    : `這段與 ${o.label} 的 session 重疊 ${o.minutes} 分鐘，會從 ${o.label} 扣掉`).join("；");
+}
+function previewOverlap() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    const p = pendingTime;
+    if (!p) return;
+    const n = ++previewAsked, hours = $("#t-hours")?.value ?? p.hours, start = $("#t-start")?.value;
+    const minutes = Number(hours) > 0 ? Math.round(Number(hours) * 60) : "";
+    const payload = p.item === null ? { key: p.key, minutes, ...(start ? { start } : {}) }
+      : { key: "", item: p.fresh ? p.itemName : p.item, start: start || "", minutes };
+    let r;
+    try { r = await call("time.preview", payload, true); } catch { return; }
+    if (n !== previewAsked || !pendingTime || pendingTime.key !== p.key) return;
+    pendingTime.overlaps = r.overlaps;
+    const el = $("#t-overlap");
+    if (el) el.textContent = overlapSaid(r.overlaps);
+  }, 300);
+}
+
 function keepTimeForm() {
   if (!pendingTime || !$(`[data-time-form="${CSS.escape(pendingTime.key)}"]`)) return;
   const p = pendingTime, v = (id, was) => { const f = $(id); return f ? f.value : was; };
@@ -941,11 +967,17 @@ function bindOverview(el) {
   $("#t-more", el)?.addEventListener("click", () => { keepTimeForm(); const p = pendingTime;
     pendingTime = { ...p, more: true, ...(p.startTouched || !(Number(p.hours) > 0) ? {} : { start: startFor(p.hours) }) }; render(); });
   $("#t-hours", el)?.addEventListener("input", e => {
-    const f = $("#t-start"); if (f && pendingTime && !pendingTime.startTouched && Number(e.target.value) > 0) f.value = startFor(e.target.value); });
-  $("#t-start", el)?.addEventListener("input", () => { if (pendingTime) pendingTime.startTouched = true; });
+    const f = $("#t-start"); if (f && pendingTime && !pendingTime.startTouched && Number(e.target.value) > 0) f.value = startFor(e.target.value);
+    previewOverlap(); });
+  $("#t-start", el)?.addEventListener("input", () => { if (pendingTime) pendingTime.startTouched = true; previewOverlap(); });
   $("#t-now", el)?.addEventListener("click", () => {
     const h = $("#t-hours")?.value; if (!(Number(h) > 0)) return status("時數要填大於 0 的數字（例如 1 或 0.5）", true);
-    $("#t-start").value = startFor(h); if (pendingTime) pendingTime.startTouched = false; });
+    $("#t-start").value = startFor(h); if (pendingTime) pendingTime.startTouched = false; previewOverlap(); });
+  // A form just opened (or opened to 進階): what it would take as it stands.
+  if ($("#t-save", el) && pendingTime && pendingTime.previewedAt !== `${pendingTime.key}|${pendingTime.more}`) {
+    pendingTime.previewedAt = `${pendingTime.key}|${pendingTime.more}`;
+    previewOverlap();
+  }
   el.querySelectorAll("[data-edit-time]").forEach(b => b.addEventListener("click", () => openEditForm(b.dataset.editTime, b.dataset.editWhere)));
   $("#e-save", el)?.addEventListener("click", saveEditForm);
   $("#e-cancel", el)?.addEventListener("click", () => { editTime = null; render(); });
@@ -1024,8 +1056,9 @@ function bindOverview(el) {
   // Jira has more: book the difference here. The form opens filled in with it; when it was is hers to say.
   el.querySelectorAll("[data-jira-ahead]").forEach(b => b.addEventListener("click", () => {
     const hours = Number(b.dataset.ahead);
-    // Hours put in Jira for a ticket: work on it, so 開發 (12-15 定案); other 補記 keep their default.
-    openTimeForm(b.dataset.jiraAhead, { hours, more: true, start: startFor(hours), kind: "開發" });
+    // Hours put in Jira for a ticket: work on it, so 開發, and already on the calendar if anywhere, so
+    // not written there again (12-15 定案); other 補記 keep their defaults.
+    openTimeForm(b.dataset.jiraAhead, { hours, more: true, start: startFor(hours), kind: "開發", calendar: false });
   }));
   // Jira is the truth for an estimate: a failed write puts the field back to what Jira has.
   el.querySelectorAll("[data-est]").forEach(i => i.addEventListener("change", async () => {

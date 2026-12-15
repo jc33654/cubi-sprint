@@ -7,19 +7,50 @@ import review
 from card import session_info
 from common import session_of
 import autopush
-from hours import check_minutes
+from hours import check_minutes, overlap
 from items import item_name
 from panel import panel_state
 from sprints import sprint_at
 from timers import manual_title
 
 
-def time_add(store, p):
+def added_start(p):
+    """Where a 補記 from the form starts, checked as time.add checks it: a ticket's with only how long
+    (the quick way) ended now."""
     if p.get("key") and not p.get("start"):
-        # The quick way for work on a ticket: only how long. It ended now.
-        start = time.time() - check_minutes(p.get("minutes")) * 60
-    else:
-        start = parse_start(p.get("start"))
+        return time.time() - check_minutes(p.get("minutes")) * 60
+    return parse_start(p.get("start"))
+
+
+def session_overlaps(store, start, end):
+    """What a 補記 over [start, end] takes from the session stretches there, in minutes by what they
+    count for: a ticket (by its share), a work item, or nothing. The same pieces hours_by_key counts:
+    what earlier 補記 took is already gone."""
+    took, cuts = {}, store.manual_cuts()
+    for stretches in store.segments["sessions"].values():
+        for st, seg in stretches.items():
+            secs = sum(overlap(lo, hi, start, end) for lo, hi in store.session_pieces(float(st), seg["end"], cuts))
+            if secs <= 0:
+                continue
+            parts = {seg["item"]: 100.0} if seg.get("item") else (seg.get("shares") or {"": 100.0})
+            for label, share in parts.items():
+                took[label] = took.get(label, 0.0) + secs * share / 100
+    return [{"label": label or "沒有綁單", "minutes": round(secs / 60)} for label, secs in sorted(took.items()) if round(secs / 60) > 0]
+
+
+def time_preview(store, p):
+    """Before 加: what the 補記 being typed would take from session stretches. Read only (sprint.py
+    READ_ONLY_ACTIONS: nothing saved, queued or asked); a half-typed form has no overlaps, not an error."""
+    try:
+        start = added_start(p)
+        minutes = check_minutes(p.get("minutes"))
+    except ValueError:
+        return {"overlaps": []}
+    return {"overlaps": session_overlaps(store, start, start + minutes * 60)}
+
+
+def time_add(store, p):
+    start = added_start(p)
     before = session_hours(store)
     if p.get("key"):
         entry = store.add_manual(p["key"], start, p.get("minutes"), p.get("kind", "開發"), p.get("note", ""), p.get("calendar", False))

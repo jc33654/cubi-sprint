@@ -45,6 +45,7 @@ CASES = {
     "hours.push": ({"key": "PROJ-1"}, (), "實際時數欄位"),
     "hours.retry": ({}, ("sprint", "hoursPush"), None),
     "time.add": ({"key": "PROJ-1", "start": "2026-11-05T10:00", "minutes": 30}, ("sprint",), None),
+    "time.preview": ({"key": "PROJ-1", "start": "2026-11-05T10:00", "minutes": 30}, ("overlaps",), None),
     "time.update": ({"id": "nope", "minutes": 30}, (), "找不到這筆時段"),
     "time.remove": ({"id": "nope"}, ("sprint",), None),
     "review.update": ({"summary": "總結"}, ("sprint",), None),
