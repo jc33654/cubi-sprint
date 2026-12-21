@@ -78,6 +78,13 @@
   .reassign-bar .who { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; white-space: nowrap; }
   .outside-tag { display: block; margin: 2px 0 0 auto; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--cubi-ink3); cursor: pointer; text-decoration: underline dotted; }
   .outside-tag.on, .outside-tag:hover { color: var(--cubi-accent); }
+  /* 執行狀態 under Jira's status: the user's own, this computer only. ＋狀態 shows on the row's hover. */
+  .progress-tag, .progress-add { display: block; max-width: 100%; margin-top: 3px; padding: 1px 7px; border-radius: 999px; font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progress-tag { border: 1px solid var(--cubi-accent); background: none; color: var(--cubi-accent); }
+  .progress-tag.has-note::after { content: " ·"; }
+  .progress-tag.gone { border-style: dashed; border-color: var(--cubi-ink3); color: var(--cubi-ink3); }
+  .progress-add { border: 1px dashed var(--cubi-line); background: none; color: var(--cubi-ink3); visibility: hidden; }
+  tr:hover .progress-add, .progress-add:focus-visible { visibility: visible; }
   /* The 補記時間 (a ticket's, a work item's, 新工作項目) and 修改 forms: one height for every control, kept in groups that wrap whole. */
   [data-time-form] { gap: 8px 12px; align-items: center; }
   [data-time-form] > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -141,6 +148,7 @@ let pendingSprint = false, selectedCategory = null, pendingTime = null, editTime
 const shownHints = [];         // one-time notes from the plugin: kept while this page lives, until closed
 const weekday = d => d ? "日一二三四五六"[new Date(d + "T00:00").getDay()] : "";
 let confirmRemove = null, confirmDelete = null, confirmReassign = false;   // 移出這一期 / deleting a shared stretch, waiting for a yes
+let pendingProgress = null;    // the ticket whose 執行狀態 card is open
 const openHours = new Set();   // tickets (and "*", the whole sprint) whose hours are shown by kind
 
 // One message at a time, bottom right; the next one replaces it. Errors, and messages to `keep`,
@@ -296,15 +304,16 @@ const fitObserver = new ResizeObserver(() => {
   if (to === fittedTo) return;
   fittedTo = to; fitNav(); fitForms(); fitTickets();
 });
-// The status column fits the longest status name of the tickets: 72–160px, in the compact layout
-// at most 120px (its cell padding is 4px there). A longer name ends in … and the cell's title has it all.
+// The status column fits the longest status name of the tickets, and of the 執行狀態 shown under them
+// (with " ·" when it has a line): 72–160px, in the compact layout at most 120px (its cell padding is 4px
+// there). A longer name ends in … and the title has it all.
 let measure;
 function statusText(names) {
   measure ||= document.createElement("canvas").getContext("2d");
   measure.font = `600 11.5px ${getComputedStyle(document.body).fontFamily}`;   // .cubi-pill
   return Math.ceil(Math.max(0, ...names.map(n => measure.measureText(n).width))) + 18 + 2;   // pill padding, rounding
 }
-const statusNames = tickets => tickets.map(t => t.notFound ? "Jira 查不到" : t.status || "–");
+const statusNames = tickets => tickets.flatMap(t => [t.notFound ? "Jira 查不到" : t.status || "–", ...(t.progress && !t.done ? [t.progress.state + (t.progress.note ? " ·" : "")] : [])]);
 function statusWidth(tickets) { return Math.min(160, Math.max(72, statusText(statusNames(tickets)) + 20)); }
 function compactStatus() { return Math.min(120, Math.max(72, statusText(statusNames(state.sprint?.tickets || [])) + 8)); }
 function render(quiet = false) {
@@ -467,7 +476,7 @@ function renderOverview() {
       <td class="clip"><span class="key"><span class="cubi-dot ${statusTone(t)}"></span>${link(t.key)}</span>${compactTickets ? `<div class="sum2" title="${esc(t.summary)}">${esc(t.summary)}</div>` : ""}${compactTickets ? ownerTag(t.owner) : ""}</td>
       <td class="clip sum" title="${esc(t.summary)}${t.notes ? "\n" + esc(t.notes) : ""}">${esc(t.summary)}${compactTickets ? "" : ownerTag(t.owner)}</td>
       <td class="st" title="${t.notFound ? "這張單在 Jira 被刪除，或你沒有查看權限。這裡是最後一次讀到的資料；不要它就按這列最右邊的 ✕ 移出這一期" : esc(t.status || "")}">${t.notFound
-        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<span class="cubi-pill ${statusTone(t)}">${esc(t.status || "–")}</span>`}</td>
+        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<span class="cubi-pill ${statusTone(t)}">${esc(t.status || "–")}</span>`}${progressTag(t)}</td>
       <td class="num"><input class="est" data-est="${esc(t.key)}" value="${esc(t.estimate ?? "")}" inputmode="decimal" autocomplete="off" placeholder="–" ${t.notFound ? "disabled" : ""}
         title="${t.notFound ? "Jira 查不到這張單，不能寫估點" : t.estimateVia ? `這張單在 Jira 沒有估點欄位，估點${t.estimateVia === "comment" ? "記在 Cubi 發的【估點】留言" : "只記在這台電腦"}；改了會先在下面問你` : "估點。改了（按 Enter 或離開這一格）就寫回 Jira；清空代表未估點"}" style="width:52px;text-align:right"></td>
       <td>${t.remaining == null ? `<span class="cubi-muted">未估點</span>` : `<div class="remain"><div class="cubi-bar ${rt}"><i style="width:${used}%"></i></div><span style="color:var(--cubi-${rt || "ink2"})">${t.remaining < 0 ? "超 " + fmtH(-t.remaining) : fmtH(t.remaining)}</span></div>`}</td>
@@ -480,6 +489,7 @@ function renderOverview() {
         <button class="cubi-btn icon" data-remove-ticket="${esc(t.key)}" title="移出這一期（會先問你）">${ic("minus", 15)}</button></span></td></tr>`;
     if (confirmRemove === t.key) html += `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">把 ${esc(t.key)} 移出這一期？工時紀錄不會刪；這張單在 Jira 還貼著本期標籤的話，下次同步會再加回來。</span><span class="cubi-spacer"></span>
       <button class="cubi-btn small primary" data-remove-yes="${esc(t.key)}">移出</button><button class="cubi-btn small" data-remove-no>取消</button></div></td></tr>`;
+    if (pendingProgress === t.key) html += progressRow(t);
     if (t.suggestion || t.suggestPending) html += suggestionRow(t);
     if (t.commentAsk) html += commentRow(t);
     if (openHours.has(t.key)) html += `<tr><td colspan="8" style="white-space:normal">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</td></tr>`;
@@ -505,6 +515,30 @@ function reviewBanner(s) {
 }
 
 // Jira's actual hours (as last read) are 15 minutes or more over every hour worked here.
+// The user's own 執行狀態 under Jira's status (progress.py): its name on the row; the name again (it may
+// be cut), its line and when on hover. Not on a ticket done in Jira (kept, shown again if it reopens). A state since taken off the
+// settings list stays on its tickets, dashed, until changed or cleared.
+const progressGone = p => !(state.config.progressStates || []).includes(p.state);
+function progressTag(t) {
+  if (t.done) return "";
+  const p = t.progress;
+  if (!p) return `<button class="progress-add" data-progress="${esc(t.key)}" title="標上執行狀態（只存在這台電腦，不寫進 Jira）">＋狀態</button>`;
+  const when = new Date(p.at * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const title = [p.note ? `${p.state}：${p.note}` : p.state, progressGone(p) ? `「${p.state}」已經不在設定頁的清單裡；點一下換一個或清掉` : "", `${when} 標的・只存在這台電腦・點一下修改`].filter(Boolean).join("\n");
+  return `<button class="progress-tag${progressGone(p) ? " gone" : ""}${p.note ? " has-note" : ""}" data-progress="${esc(t.key)}" title="${esc(title)}">${esc(p.state)}</button>`;
+}
+function progressRow(t) {
+  const states = state.config.progressStates || [], p = t.progress, k = esc(t.key);
+  const ask = !p ? "選一個狀態" : progressGone(p) ? `「${p.state}」已從清單移除，選一個` : "";
+  const options = (ask ? [`<option value="" selected disabled>${esc(ask)}</option>`] : [])
+    .concat(states.map(x => `<option value="${esc(x)}" ${p && x === p.state ? "selected" : ""}>${esc(x)}</option>`));
+  return `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest" data-progress-form="${k}"><b>${k} 執行狀態</b>
+    ${states.length ? `<select id="p-state-${k}" aria-label="執行狀態">${options.join("")}</select>
+      <input id="p-note-${k}" maxlength="80" size="30" placeholder="說明（選填，滑過標籤才看得到）" value="${esc(p?.note || "")}" aria-label="說明">
+      <button class="cubi-btn small primary" data-progress-save>存</button>` : `<span class="cubi-muted">設定頁的執行狀態清單是空的，先到設定頁加</span>`}
+    ${p ? `<button class="cubi-btn small" data-progress-clear>清掉</button>` : ""}<button class="cubi-btn small" data-progress-cancel>取消</button>
+    <span class="cubi-muted">只存在這台電腦，不寫進 Jira</span></div></td></tr>`;
+}
 function jiraAheadTag(t) {
   if (!t.jiraAhead) return "";
   return `<button class="outside-tag" data-jira-ahead="${esc(t.key)}" data-ahead="${t.jiraAhead}" title="Jira 上的實際時數比這裡記的總投入（含之前的 sprint）多 ${t.jiraAhead} 小時，可能是在 Jira 手動填的。點一下補記：時數先填好差額，開始時間請自己選（跟 session 重疊的部分會扣掉，實際加上的可能比較少）">Jira 多 ${t.jiraAhead}h</button>`;
@@ -999,6 +1033,19 @@ function bindOverview(el) {
     // Failed: the error stays on screen and the question comes back with a live 移出 to try again.
     confirmReassign = true; render(true);
   });
+  el.querySelectorAll("[data-progress]").forEach(b => b.addEventListener("click", () => { pendingProgress = pendingProgress === b.dataset.progress ? null : b.dataset.progress; render(); }));
+  const pf = $("[data-progress-form]", el);
+  if (pf) {
+    const key = pf.dataset.progressForm, fields = [...pf.querySelectorAll("select, input")];
+    const done = () => { pendingProgress = null; for (const f of fields) drafts.delete(fieldSel(f)); render(); };
+    $("[data-progress-save]", pf)?.addEventListener("click", async () => {
+      const [st, note] = fields;
+      if (!st.value) { status("先選一個狀態", true); return; }
+      if (await refresh("ticket.progress", { key, state: st.value, note: note.value }, fields)) done();
+    });
+    $("[data-progress-clear]", pf)?.addEventListener("click", async () => { if (await refresh("ticket.progress", { key, state: "" }, fields)) done(); });
+    $("[data-progress-cancel]", pf).addEventListener("click", done);
+  }
   el.querySelectorAll("[data-remove-ticket]").forEach(b => b.addEventListener("click", () => { confirmRemove = confirmRemove === b.dataset.removeTicket ? null : b.dataset.removeTicket; render(); }));
   el.querySelectorAll("[data-remove-yes]").forEach(b => b.addEventListener("click", async () => { confirmRemove = null; if (await refresh("ticket.remove", { key: b.dataset.removeYes }) && !state.notices?.length) status(`${b.dataset.removeYes} 已移出這一期`); }));
   el.querySelectorAll("[data-remove-no]").forEach(b => b.addEventListener("click", () => { confirmRemove = null; render(); }));
@@ -1366,6 +1413,9 @@ function renderSettings() {
       ${field("reviewEventStart", "review 事件時間", "每一期 review 日在行事曆上寫一筆「Sprint review」，從這個時間開始。留空就不寫。改了只影響還沒寫出事件的期", "time")}
       ${field("reviewEventMinutes", "review 事件長度（分）", "5 到 480 分鐘", "number")}
     </div>
+    <div class="cubi-section-title">執行狀態</div><div class="cubi-form">
+      <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-progressStates">狀態清單 ${tip("工單列 Jira 狀態下面的小標籤可以選的狀態，一行一個，最多 12 個、每個 20 字內。只存在這台電腦，不寫進 Jira。拿掉的狀態，已經標了的單照樣顯示成虛線框，直到換掉或清掉")}</label><textarea id="c-progressStates" rows="5" placeholder="一行一個，可留空">${esc((c.progressStates || []).join("\n"))}</textarea></div>
+    </div>
     <div class="cubi-section-title">回顧</div><div class="cubi-form">
       ${field("reviewDir", "Markdown 資料夾", "匯出 <資料夾>/<標籤>.md；整理用的資料檔也在這")}
       ${field("reviewSessionDir", "整理用的 session 開在", "「用 Claude 整理」在這裡開 Claude Code")}
@@ -1382,7 +1432,8 @@ function renderSettings() {
     if (r && r.ok && r.path) { const f = $(`#c-dir-${CSS.escape(b.dataset.pickDir)}`); f.value = r.path; f.dispatchEvent(new Event("input", { bubbles: true })); }
   }));
   $("#c-save", el).onclick = () => { const p = {}; ["site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules"].forEach(k => { p[k] = $("#c-" + k).value; });
-    p.estimateDirs = Object.fromEntries([...el.querySelectorAll("[data-dir-project]")].map(i => [i.dataset.dirProject, i.value])); p.autoPushHours = $("#c-autoPushHours").checked; refresh("config.set", p, el.querySelectorAll("[id^=c-]")); };
+    p.estimateDirs = Object.fromEntries([...el.querySelectorAll("[data-dir-project]")].map(i => [i.dataset.dirProject, i.value])); p.autoPushHours = $("#c-autoPushHours").checked;
+    p.progressStates = $("#c-progressStates").value.split("\n").map(x => x.trim()).filter(Boolean); refresh("config.set", p, el.querySelectorAll("[id^=c-]")); };
 }
 
 // ---------- boot ----------

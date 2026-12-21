@@ -12,7 +12,9 @@ import review
 from common import FIELD_RE, JIRA_AHEAD_HOURS, rows_for
 from store import empty_review
 
-CONFIG_KEYS = ("site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "autoPushHours", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "estimateDirs")
+CONFIG_KEYS = ("site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "autoPushHours", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "estimateDirs", "progressStates")
+PROGRESS_STATES_MAX = 12
+PROGRESS_STATE_MAX = 20
 ESTIMATE_RULES_MAX = 500
 
 
@@ -191,14 +193,33 @@ def estimate_dirs(raw):
     return out
 
 
+def progress_states(states):
+    """The 執行狀態 list from the settings: 1–PROGRESS_STATE_MAX characters each (ends trimmed), at most
+    PROGRESS_STATES_MAX, no two the same. A ticket marked with one taken off keeps it (shown as gone)."""
+    if not isinstance(states, list) or not all(isinstance(s, str) for s in states):
+        raise ValueError("執行狀態清單要是一串文字")
+    states = [s.strip() for s in states]
+    if len(states) > PROGRESS_STATES_MAX:
+        raise ValueError(f"執行狀態最多 {PROGRESS_STATES_MAX} 個，現在有 {len(states)} 個")
+    for s in states:
+        if not 1 <= len(s) <= PROGRESS_STATE_MAX:
+            raise ValueError(f"執行狀態每個要 1 到 {PROGRESS_STATE_MAX} 個字：「{s}」")
+    dup = sorted({s for s in states if states.count(s) > 1})
+    if dup:
+        raise ValueError(f"執行狀態重複了：{'、'.join(dup)}")
+    return states
+
+
 def config_set(store, p):
     """Everything is checked before anything is stored, so a bad value leaves the file as it was."""
     new = {}
     for k in CONFIG_KEYS:
-        if k in p and k != "estimateDirs":
+        if k in p and k not in ("estimateDirs", "progressStates"):
             new[k] = str(p[k]).strip()
     if "estimateDirs" in p:
         new["estimateDirs"] = estimate_dirs(p["estimateDirs"])
+    if "progressStates" in p:
+        new["progressStates"] = progress_states(p["progressStates"])
     if "autoPushHours" in new:
         if not isinstance(p["autoPushHours"], bool):
             raise ValueError("「自動寫回時數」要是開或關")

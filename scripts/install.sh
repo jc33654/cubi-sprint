@@ -42,6 +42,7 @@ sprint/jira.py
 sprint/launch.py
 sprint/manifest.json
 sprint/panel.py
+sprint/progress.py
 sprint/reassign.py
 sprint/remind.py
 sprint/review.py

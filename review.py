@@ -101,6 +101,7 @@ def ticket_rows(sprint, tickets, hours, hours_per_point=8.0, totals=None):
             "remaining": remaining_seconds(t.get("estimate"), (totals or hours).get(key, {}).get("total", 0.0), hours_per_point),
             "estimate": t.get("estimate"), "actual": actual, "notes": t.get("notes", ""),
             "starred": bool(t.get("starred")), "notFound": bool(t.get("notFound")),
+            "progress": t.get("progress"),   # the user's own 執行狀態 (progress.py), this computer only
             # An AI estimate: asked for and not back yet, or back and waiting for a person.
             "suggestPending": bool(suggestion.get("pending")),
             "suggestWaiting": ai_waiting(suggestion),   # pending and not yet given up on: ✨ is off

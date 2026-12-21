@@ -33,10 +33,10 @@ DEFAULT_CONFIG = {
     "pointsField": "customfield_10016",
     # A number field to push the actual points (hours ÷ hours-per-point) to; empty: no push button.
     "actualPointsField": "",
-    # A number field to push the hours worked on the ticket to; empty: no push button.
+    # A number field the hours worked on the ticket are written to (autoPushHours); empty: not written.
     "actualHoursField": "",
     # Write those hours on its own whenever a timer stops or a manual stretch is added, changed or
-    # removed (off: only the button does). It replaces the field, someone else's figure included.
+    # removed (off: never written; there is no button). Not over a bigger figure already in Jira.
     "autoPushHours": False,
     # One point of estimate is this many hours of work.
     "hoursPerPoint": 8,
@@ -58,6 +58,8 @@ DEFAULT_CONFIG = {
     # A project's own code folder for the AI estimate ({"WEB": "~/code/web"}); a project with none
     # uses estimateSessionDir.
     "estimateDirs": {},
+    # What the user can mark a ticket with beside Jira's status (progress.py), in this order.
+    "progressStates": ["等出帳結果", "等確認", "code review", "等回應"],
 }
 
 
@@ -170,7 +172,7 @@ class Store(TimerMixin, HoursMixin, ItemsMixin):
 
     def ticket(self, key):
         return self.tickets.setdefault(key, {"key": key, "summary": "", "status": "", "done": False,
-                                             "estimate": None, "doneAt": None, "notes": ""})
+                                             "estimate": None, "doneAt": None, "notes": "", "progress": None})
 
     def add_to_sprint(self, label, key):
         s = self.sprint(label)
