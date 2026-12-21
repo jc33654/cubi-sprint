@@ -2,6 +2,7 @@
 be set" in words. Case numbers are the PRD's."""
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime
 
 import autopush
@@ -188,8 +189,7 @@ class MissingTicketTests(unittest.TestCase):
         self.store = Store(self.dir.name)
         self.jira(known={"PROJ-1"}, refuse=JiraError(REFUSED, 400))
         for what, call in (("估點", lambda: sprint.estimate_set(self.store, {"key": "PROJ-1", "value": "3"})),
-                           ("實際點數", lambda: sprint.points_push(self.store, {"key": "PROJ-1"})),
-                           ("實際時數", lambda: sprint.hours_push(self.store, {"key": "PROJ-1"}))):
+                           ("實際點數", lambda: sprint.points_push(self.store, {"key": "PROJ-1"}))):
             with self.subTest(what=what):
                 with self.assertRaises(JiraError) as caught:
                     call()
@@ -198,6 +198,22 @@ class MissingTicketTests(unittest.TestCase):
                 self.assertIn("cannot be set", text)                          # the original is still there to be searched for
                 self.assertEqual(caught.exception.code, 400)
         self.assertEqual(self.store.ticket("PROJ-1")["estimate"], 1.0)        # and nothing was stored
+        # 實際時數 has no button since 12-21: the automatic write says it in the same words, kept for the
+        # settings page. Jira's field read back empty (so it is written), then the write refused.
+        class ReadsTheFieldEmpty(FakeJira):
+            def issue(self, key, fields):
+                got = super().issue(key, fields)
+                got["fields"]["customfield_10016"] = None
+                return got
+        fake = ReadsTheFieldEmpty(known={"PROJ-1"}, refuse=JiraError(REFUSED, 400))
+        self.store.config["autoPushHours"] = True
+        autopush.queue(self.store, ["PROJ-1"])
+        with mock.patch("autopush.Jira", lambda *a, **k: fake):        # autopush makes its own, with its timeout
+            autopush.push_waiting(self.store)
+        error = sprint.panel_state(self.store, {})["hoursPush"]["error"]
+        self.assertTrue(error.startswith("PROJ-1：這張單在 Jira 上不能寫實際時數：它的專案或單的類型沒有這個欄位（customfield_10016），或欄位不在編輯畫面上。原始錯誤：PUT "), error)
+        self.assertIn("cannot be set", error)
+        self.assertIn(("set", "PROJ-1", "customfield_10016", 1.0), fake.calls)
 
     def test_F9_11_any_other_error_is_left_as_jira_said_it(self):
         for original in (JiraError("HTTP 400 {\"errors\":{\"customfield_10016\":\"Number value expected\"}}", 400),

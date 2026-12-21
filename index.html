@@ -137,8 +137,6 @@ const pts = v => v == null ? "–" : String(Math.round(v * 100) / 100);
 const CAT_COLORS = ["var(--cubi-c2)", "var(--cubi-c4)", "var(--cubi-c1)", "var(--cubi-c3)", "var(--cubi-c5)"];
 const TABS = { overview: ["dashboard", "總覽"], review: ["review", "回顧"], settings: ["settings", "設定"] };
 let state = null, session = window.cubiSession || null;
-// Jira has more hours than here for this ticket and 寫回時數 was pressed: the panel asks before writing over it.
-let hoursAsk = null;
 let pendingSprint = false, selectedCategory = null, pendingTime = null, editTime = null, briefPoll = null, briefLate = null, briefLateClosed = false, briefLateText = "";
 const shownHints = [];         // one-time notes from the plugin: kept while this page lives, until closed
 const weekday = d => d ? "日一二三四五六"[new Date(d + "T00:00").getDay()] : "";
@@ -261,7 +259,7 @@ let compactTickets = false;
 // changes the scroller's width, so it does not flip back and forth at the edge. Measured after a
 // redraw (not a CSS container query, which made the page jump: batch 27).
 const SUMMARY_MIN = 160;
-function actionsWidth() { return 152 + (state.config.actualPointsField ? 34 : 0) + (state.config.actualHoursField ? 34 : 0); }
+function actionsWidth() { return 152 + (state.config.actualPointsField ? 34 : 0); }
 function fullFrom() { return 36 + 112 + 68 + 150 + 128 + actionsWidth() + statusWidth(state.sprint?.tickets || []) + SUMMARY_MIN; }
 // The side menu goes to icons when the full one (282px around the table, 146 with icons) would push
 // the table into its compact layout.
@@ -431,7 +429,6 @@ function renderOverview() {
   html += shownHints.map(h => `<div class="cubi-card"><div class="cubi-row" style="flex-wrap:nowrap;align-items:flex-start">${ic("info")}<span style="flex:1;white-space:normal">${esc(h.text)}</span>
       <button class="cubi-btn icon" data-hint="${esc(h.id)}" title="知道了">${ic("x", 15)}</button></div></div>`).join("");
   if (s && s.reviewDue) html += reviewBanner(s);
-  html += hoursPushNotice() + hoursAskCard();
   if (state.timers.length) {
     html += `<div class="cubi-card"><div class="cubi-card-head">${ic("clock")}<h2 class="cubi-card-title">計時中</h2></div><table class="cubi-table tight"><tbody>` +
       state.timers.map(t => `<tr><td>${esc(t.name)}</td><td>${t.keys.length ? t.keys.map(link).join(" ") : t.item ? `<span class="cubi-pill">工作項目</span> ${esc(t.item)}` : `<span style="color:var(--cubi-warning)">單號和工作項目都解除了，停下來不會記</span>`}</td>
@@ -480,7 +477,6 @@ function renderOverview() {
         <button class="cubi-btn icon" data-ai-est="${esc(t.key)}" title="${esc(aiEstimateOff(t) || "AI 估點：開一個 Claude Code 讀這張單與程式碼，給建議點數；你按「採用」才寫進 Jira")}" ${aiEstimateOff(t) ? "disabled" : ""}>${ic("sparkles", 15)}</button>
         <button class="cubi-btn icon" data-transition="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "換 Jira 狀態"}" ${t.notFound ? "disabled" : ""}>${ic("flag", 15)}</button>
         ${state.config.actualPointsField ? `<button class="cubi-btn icon" data-push="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "這張單所有投入（含之前的 sprint）換算的點數寫回 Jira"}" ${t.notFound ? "disabled" : ""}>${ic("download", 15)}</button>` : ""}
-        ${state.config.actualHoursField ? `<button class="cubi-btn icon" data-push-hours="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "寫回時數：把這張單的總投入時數（含之前的 sprint）寫進 Jira 的實際時數欄位，取代那裡的數字。Jira 上比這裡多 15 分鐘以上時會先問你；讀不到那個欄位時照寫"}" ${t.notFound ? "disabled" : ""}>${ic("hourglass", 15)}</button>` : ""}
         <button class="cubi-btn icon" data-remove-ticket="${esc(t.key)}" title="移出這一期（會先問你）">${ic("minus", 15)}</button></span></td></tr>`;
     if (confirmRemove === t.key) html += `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">把 ${esc(t.key)} 移出這一期？工時紀錄不會刪；這張單在 Jira 還貼著本期標籤的話，下次同步會再加回來。</span><span class="cubi-spacer"></span>
       <button class="cubi-btn small primary" data-remove-yes="${esc(t.key)}">移出</button><button class="cubi-btn small" data-remove-no>取消</button></div></td></tr>`;
@@ -506,27 +502,6 @@ function reviewBanner(s) {
        ${ev ? `<button class="cubi-btn small" id="review-resend" title="行事曆上沒看到事件時用：下一分鐘再寫一次。舊事件若被移動過，或 review 日、時段設定改過，行事曆上會多出一筆，請手動刪除舊的。">重新寫入行事曆</button>` : ""}`;
   return `<div class="cubi-card"><div class="cubi-row">${ic("review")}<b>${when}</b>${calendar}<span class="cubi-spacer"></span>
       <button class="cubi-btn primary" id="review-go" title="把這一期的數據交給 Claude Code 寫回顧（受限模式，會先問你）">${ic("sparkles")}產生回顧</button></div></div>`;
-}
-
-// Hours that still wait to be written to Jira on their own (tick writes a few each minute), and the
-// ones Jira refused: those stay until 重試.
-function hoursPushNotice() {
-  const h = state.hoursPush || {}, waiting = (h.pending || []).length, stopped = (h.stopped || []).length, held = h.held || [];
-  if (!waiting && !stopped && !held.length) return "";
-  const heldText = held.length ? `${held.length} 張 Jira 上的時數比這裡多，沒有自動寫回（${held.map(x => `${esc(x.key)}：Jira ${x.jira} 小時／這裡 ${x.hours} 小時`).join("、")}）。可能是在 Jira 手動填的：按那張單的「Jira 多…」補記；要讓 Jira 改成這裡的數字，按那張單的寫回時數` : "";
-  const parts = [waiting ? `${waiting} 張等下一分鐘自動寫` : "", stopped ? `${stopped} 張被 Jira 拒絕或讀不到、已停止重試（${h.stopped.map(esc).join("、")}）` : "", heldText].filter(Boolean);
-  return `<div class="cubi-card"><div class="cubi-row">${ic("hourglass")}<b>${waiting + stopped + held.length} 張時數尚未寫回</b>
-      <span class="cubi-muted" style="white-space:normal">${parts.join("；")}${h.error ? `。最後一次錯誤：${esc(h.error)}` : ""}${h.on ? "" : "。自動寫回目前是關的，不會再寫"}</span>
-      <span class="cubi-spacer"></span>${stopped || held.length ? `<button class="cubi-btn" id="hours-retry" title="讓這幾張再排進去，下一分鐘重新讀 Jira 再寫；Jira 上還是比較多的，仍然不寫">重試</button>` : ""}</div></div>`;
-}
-
-// 寫回時數 found more in Jira than was worked here: say how much would go before writing over it.
-function hoursAskCard() {
-  if (!hoursAsk) return "";
-  const a = hoursAsk;
-  return `<div class="cubi-card"><div class="cubi-row">${ic("hourglass")}<b>${esc(a.key)}：Jira 上的時數比這裡多</b>
-      <span class="cubi-muted" style="white-space:normal">Jira 上是 ${a.jira} 小時，這裡記的是 ${a.hours} 小時。寫回會把 Jira 改成 ${a.hours} 小時，少 ${a.less} 小時。如果多出來的是你在 Jira 手動填的，先按這張單的「Jira 多…」補記比較好</span>
-      <span class="cubi-spacer"></span><button class="cubi-btn" id="ask-cancel">取消</button><button class="cubi-btn" id="ask-overwrite">仍然寫回</button></div></div>`;
 }
 
 // Jira's actual hours (as last read) are 15 minutes or more over every hour worked here.
@@ -946,7 +921,6 @@ function bindOverview(el) {
   $("#shares-btn", el)?.addEventListener("click", () => refresh("session.shares", { shares: currentShares(), applyToSprint: true }, el.querySelectorAll("[data-share]")));
   el.querySelectorAll("[data-hint]").forEach(b => b.addEventListener("click", () => { shownHints.splice(shownHints.findIndex(h => h.id === b.dataset.hint), 1); render(); }));
   $("#review-go", el)?.addEventListener("click", startBrief);
-  $("#hours-retry", el)?.addEventListener("click", () => refresh("hours.retry"));
   $("#review-resend", el)?.addEventListener("click", () => refresh("review.resend"));
   $("#sp-save", el)?.addEventListener("click", () => refresh("sprint.update", { name: $("#sp-name").value, start: $("#sp-start").value, end: $("#sp-end").value, goal: $("#sp-goal").value }, el.querySelectorAll("[id^=sp-]")));
   $("#sp-resync", el)?.addEventListener("click", () => refresh("sprint.sync", { replace: true }));
@@ -1044,15 +1018,6 @@ function bindOverview(el) {
     if (ok && !(state.warnings || []).length && b.dataset.cm !== "cancel") status(b.dataset.cm === "jira" ? "估點已用留言記在 Jira" : "估點已記在本機（Jira 沒動）");
   }));
   el.querySelectorAll("[data-ai-dismiss]").forEach(b => b.addEventListener("click", () => refresh("estimate.dismiss", { key: b.dataset.aiDismiss })));
-  el.querySelectorAll("[data-push-hours]").forEach(b => b.addEventListener("click", async () => {
-    if (!(await refresh("hours.push", { key: b.dataset.pushHours }))) return;
-    if (state.hoursAsk) { hoursAsk = state.hoursAsk; render(); } else { hoursAsk = null; status("時數已寫回 Jira"); }
-  }));
-  $("#ask-overwrite", el)?.addEventListener("click", async () => {
-    const key = hoursAsk.key;
-    if (await refresh("hours.push", { key, overwrite: true })) { hoursAsk = null; render(); status(`${key} 的時數已寫回 Jira`); }
-  });
-  $("#ask-cancel", el)?.addEventListener("click", () => { hoursAsk = null; render(); });
   // Jira has more: book the difference here. The form opens filled in with it; when it was is hers to say.
   el.querySelectorAll("[data-jira-ahead]").forEach(b => b.addEventListener("click", () => {
     const hours = Number(b.dataset.ahead);
@@ -1366,6 +1331,18 @@ function projectsForDirs() {
   keys.push(...Object.keys(state.config.estimateDirs || {}));
   return [...new Set(keys)];
 }
+// What the automatic write could not put in Jira (12-21: shown here, not on the overview): held where Jira
+// has more, stopped where Jira refused or the field could not be read. Booking hours on a ticket tries it
+// again (autopush.queue); there is no button.
+function hoursPushStatus() {
+  const h = state.hoursPush || {}, held = h.held || [], stopped = h.stopped || [], waiting = (h.pending || []).length;
+  if (!state.config.actualHoursField && !held.length && !stopped.length) return "";
+  const rows = [
+    ...held.map(x => `<li>${esc(x.key)}：Jira 上是 ${x.jira} 小時，這裡是 ${x.hours} 小時，沒有寫。可能是在 Jira 手動填的；在總覽按那張單的「Jira 多」補記，下一分鐘會再讀一次 Jira</li>`),
+    ...stopped.map(k => `<li>${esc(k)}：被 Jira 拒絕或讀不到那個欄位，已停止；這張單再記時數時會再試一次</li>`)];
+  return `<div class="cubi-section-title" style="margin-top:14px">自動寫回沒寫進去的單</div>
+    <div class="cubi-muted" style="white-space:normal">${rows.length ? `<ul style="margin:4px 0 6px 18px;padding:0">${rows.join("")}</ul>${h.error ? `最後一次錯誤：${esc(h.error)}` : ""}` : "目前沒有。"}${waiting ? `${rows.length ? "<br>" : " "}${waiting} 張等下一分鐘自動寫。` : ""}${h.on ? "" : "（自動寫回目前是關的）"}</div>`;
+}
 function renderSettings() {
   const el = $("#tab-settings"), c = state.config;
   const projects = String(c.projectKey ?? "").split(/[,\s]+/).filter(Boolean);
@@ -1378,10 +1355,10 @@ function renderSettings() {
       ${field("projectKey", "專案 key", "可多個，逗號分開")}
       ${field("pointsField", "估點欄位", "Story point estimate 通常是 customfield_10016")}
       ${field("actualPointsField", "實際點數欄位", "留空就只存本機；填了表格才有寫回")}
-      ${field("actualHoursField", "實際時數欄位", "Jira 上放實際時數的數字欄位（customfield_…）。填了工單那列才有「寫回時數」；留空就不寫")}
-      <div class="cubi-field"><label for="c-autoPushHours">自動寫回時數 ${tip("開了以後，停止計時、新增／修改／刪除手動時段時，那張單的總投入時數會在一分鐘內自己寫進上面那個欄位，蓋掉 Jira 原有的數字（別人手填的也會被蓋掉）。要先填實際時數欄位才有作用")}</label>
+      ${field("actualHoursField", "實際時數欄位", "Jira 上放實際時數的數字欄位（customfield_…）。配合下面的「自動寫回時數」；留空就不寫")}
+      <div class="cubi-field"><label for="c-autoPushHours">自動寫回時數 ${tip("開了以後，停止計時、新增／修改／刪除手動時段時，那張單的總投入時數會在一分鐘內自己寫進上面那個欄位。Jira 上比這裡多 15 分鐘以上時不會蓋掉，列在下面「自動寫回沒寫進去的單」。要先填實際時數欄位才有作用")}</label>
         <label class="cubi-row" style="gap:6px"><input id="c-autoPushHours" type="checkbox" style="width:auto" ${c.autoPushHours ? "checked" : ""}> 開</label></div>
-    </div>${state.netrcFound ? "" : `<div class="cubi-row" style="margin-top:10px"><span class="cubi-pill danger">找不到帳密檔</span></div>`}
+    </div>${state.netrcFound ? "" : `<div class="cubi-row" style="margin-top:10px"><span class="cubi-pill danger">找不到帳密檔</span></div>`}${hoursPushStatus()}
     <div class="cubi-section-title">同步</div><div class="cubi-form">
       <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-jql">JQL ${tip("本期會送出：" + sent)}</label><input id="c-jql" value="${esc(c.jql ?? "")}"></div>
       ${field("hoursPerPoint", "每點小時數", "實際點數＝投入時數 ÷ 這個數", "number")}

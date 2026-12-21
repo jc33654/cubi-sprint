@@ -226,12 +226,6 @@ class AutoPushTests(unittest.TestCase):
             self.assertEqual((self.waiting(), len(FakeJira.calls)), ([], 1), code)        # asked once, not again
             state = sprint.panel_state(self.store, {})["hoursPush"]
             self.assertEqual((state["pending"], state["stopped"], state["error"]), ([], ["PROJ-1"], f"PROJ-1：{text}"))
-            # 手動重試: it waits again, and the next tick asks again.
-            FakeJira.fail = {}
-            state = sprint.hours_retry(self.store, {})["hoursPush"]
-            self.assertEqual((state["pending"], state["stopped"]), (["PROJ-1"], []))
-            self.tick()
-            self.assertEqual((self.waiting(), len(FakeJira.calls), sprint.panel_state(self.store, {})["hoursPush"]["error"]), ([], 2, None))
 
     def test_new_work_on_a_refused_ticket_lets_it_be_tried_again(self):
         sprint.time_add(self.store, {"key": "PROJ-1", "minutes": 30})

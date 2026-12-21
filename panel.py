@@ -236,9 +236,3 @@ def config_set(store, p):
             raise ValueError(f"「{label}」要是 customfield_<數字>（例如 customfield_10016）" + ("" if required else "，或留空"))
     store.config.update(new)
     return panel_state(store, p)
-
-
-def hours_retry(store, p):
-    """Tickets whose hours Jira refused wait again; the next tick tries them."""
-    autopush.retry(store)
-    return panel_state(store, p)

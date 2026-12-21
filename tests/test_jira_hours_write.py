@@ -127,7 +127,7 @@ class HoursWriteTests(unittest.TestCase):
         self.tick()
         self.assertEqual(self.writes(), [("write", "PROJ-1", 1.0)])
 
-    def test_a_held_ticket_is_read_again_after_new_hours_or_a_retry(self):
+    def test_a_held_ticket_is_read_again_after_new_hours(self):
         HoursJira.jira = {"PROJ-1": 3.0}
         self.book("PROJ-1", 60)
         self.tick()
@@ -136,7 +136,7 @@ class HoursWriteTests(unittest.TestCase):
         self.book("PROJ-1", 60)          # booked again (the same hour as the fake clock stands still): asked again, still held
         self.tick()
         self.assertEqual((HoursJira.calls, self.mark("PROJ-1")["held"]), ([("read", "PROJ-1")], True))
-        sprint.hours_retry(self.store, {})
+        self.book("PROJ-1", 60)          # booked once more (12-21: no 重試 any more): it waits again
         self.reopen()
         HoursJira.jira = {"PROJ-1": 1.1}                                     # what was in Jira went down meanwhile: 0.1 over
         self.tick()
@@ -167,23 +167,6 @@ class HoursWriteTests(unittest.TestCase):
         self.assertEqual([m.get("note") for m in self.store.segments["manual"]][-1], "同時記的")
         self.assertTrue(self.mark("PROJ-1")["held"])
         self.assertEqual(self.store.tickets["PROJ-1"]["jiraHours"], 5.0)
-
-    def test_the_button_asks_before_writing_over_more_in_jira_and_writes_when_told(self):
-        HoursJira.jira = {"PROJ-1": 4.0}
-        self.store.config["autoPushHours"] = False
-        self.book("PROJ-1", 60)
-        state = sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.reopen()
-        self.assertEqual(state["hoursAsk"], {"key": "PROJ-1", "jira": 4.0, "hours": 1.0, "less": 3.0})
-        self.assertEqual((self.writes(), self.store.tickets["PROJ-1"]["jiraHours"]), ([], 4.0))
-        for told in ("true", 1):                                             # only true itself says yes
-            sprint.hours_push(self.store, {"key": "PROJ-1", "overwrite": told})
-            self.reopen()
-        self.assertEqual(self.writes(), [])
-        state = sprint.hours_push(self.store, {"key": "PROJ-1", "overwrite": True})
-        self.reopen()
-        self.assertNotIn("hoursAsk", state)
-        self.assertEqual((self.writes(), self.store.tickets["PROJ-1"]["jiraHours"]), ([("write", "PROJ-1", 1.0)], 1.0))
 
 
 if __name__ == "__main__":

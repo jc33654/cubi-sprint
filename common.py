@@ -70,7 +70,7 @@ def jira_field(store, name, label, required=False):
 JIRA_AHEAD_HOURS = 0.25
 
 
-# What the hours write (tickets.hours_push, autopush) and the panel go by. Here, below both, so
+# What the automatic hours write (autopush) and the panel go by. Here, below both, so
 # autopush needs nothing from tickets (which imports the panel, which imports autopush).
 
 def worked_hours(store, key):

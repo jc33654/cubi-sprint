@@ -5,7 +5,7 @@ import unicodedata
 
 import common
 import review
-from common import KEY_RE, apply_issue, fetch_tickets, field_refused, jira_ahead, jira_field, jira_hours_now, known_key, target_sprint, worked_hours
+from common import KEY_RE, apply_issue, fetch_tickets, field_refused, jira_field, known_key, target_sprint
 from estimate_comment import ask_for, no_field_ask, refuse_while_sending
 from jira import JiraError, parse_issue
 from panel import panel_state
@@ -136,44 +136,6 @@ def estimate_set(store, p):
     if trouble:
         state["warnings"] = state.get("warnings", []) + [f"估點已寫進 Jira，但回讀工單失敗：{trouble}"]
     return state
-
-
-def hours_push(store, p):
-    """Set the ticket's actual-hours field in Jira to the hours worked on it (pressing twice gives
-    the same number). Jira's figure is read first: where it is well over the hours worked here (put
-    in by hand), nothing is written unless `overwrite` is true, and the panel gets both numbers
-    (`hoursAsk`) to ask first."""
-    field = jira_field(store, "actualHoursField", "實際時數欄位")
-    if not field:
-        raise ValueError("設定裡沒有「實際時數欄位」")
-    key = known_key(store, p["key"])
-    hours = worked_hours(store, key)
-    if hours <= 0:
-        raise ValueError("這張單還沒有投入時數")
-    overwrite = p.get("overwrite") is True
-    j = common.jira(store)
-
-    def write():
-        if not overwrite:
-            _, now = jira_hours_now(j, key, field)
-            if jira_ahead(now, hours):
-                return now
-        j.set_field(key, field, hours)
-        return None
-    try:
-        ahead = store.away(write)
-    except JiraError as e:
-        raise field_refused(e, field, "實際時數")
-    ticket = store.ticket(key)
-    if ahead is not None:
-        ticket["jiraHours"] = ahead
-        state = panel_state(store, p)
-        state["hoursAsk"] = {"key": key, "jira": ahead, "hours": hours, "less": round(ahead - hours, 2)}
-        return state
-    # What Jira has now: the panel's mark and the automatic write go by it until the next sync.
-    ticket["jiraHours"] = hours
-    ticket.pop("hoursPush", None)
-    return panel_state(store, p)
 
 
 def ticket_remove(store, p):

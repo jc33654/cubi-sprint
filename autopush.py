@@ -59,10 +59,10 @@ def waiting(store):
 
 
 def status(store):
-    """For the panel: which tickets still wait, what went wrong last for those that failed, and the
-    ones held because Jira has more than was worked here (`held`: key, Jira's hours, the hours here).
-    A held ticket waits for the user: hours booked on it, 重試 (retry: read again, held again while
-    Jira still has more) or the button (writes over it once the user agrees)."""
+    """For the settings page: which tickets still wait, what went wrong last for those that failed, and
+    the ones held because Jira has more than was worked here (`held`: key, Jira's hours, the hours here).
+    A held or failed ticket is tried again when hours are booked on it (queue); the panel's 「Jira 多」
+    leads to booking them."""
     marks = {k: t["hoursPush"] for k, t in store.tickets.items() if t.get("hoursPush")}
     failed = sorted(((m.get("failedAt") or 0, k, m) for k, m in marks.items() if m.get("error")), reverse=True)
     return {"on": bool(field(store)), "pending": waiting(store),
@@ -70,14 +70,6 @@ def status(store):
             "error": f"{failed[0][1]}：{failed[0][2]['error']}" if failed else None,
             "held": [{"key": k, "jira": m["jira"], "hours": worked_hours(store, k)}
                      for k, m in sorted(marks.items()) if m.get("held") and not m.get("pending")]}
-
-
-def retry(store, now=None):
-    """Every ticket that was given up on waits again."""
-    for key, t in store.tickets.items():
-        mark = t.get("hoursPush")
-        if mark and not mark.get("pending"):
-            t["hoursPush"] = {"since": now or time.time(), "pending": True}
 
 
 def push_waiting(store):

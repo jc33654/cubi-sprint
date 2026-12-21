@@ -182,8 +182,9 @@ class EstimateTests(unittest.TestCase):
         self.assertEqual((made, self.store.ticket("PROJ-1")["estimate"]), ([], 2.0))
 
 
-class HoursPushTests(unittest.TestCase):
-    """F7 (the button): the hours worked on a ticket, written over its actual-hours field."""
+class ActualHoursFieldTests(unittest.TestCase):
+    """F7: the actual-hours field the automatic write uses, and the hours it sends (the button that wrote
+    them by hand went on 12-21; its tests went with it)."""
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -211,93 +212,19 @@ class HoursPushTests(unittest.TestCase):
         self.store.save()
         self.store = Store(self.dir.name)
 
-    def test_F7_1_F7_2_every_sprints_hours_and_the_same_number_each_time(self):
-        self.add("2026-11-05T10:00", 90)     # the sprint before
-        self.add("2026-11-18T10:00", 120)    # this one
-        sprint.hours_push(self.store, {"key": "PROJ-1"})
-        # Saved between the two presses, as each action is its own run (a write now keeps jiraHours).
-        self.store.save()
-        self.store = Store(self.dir.name)
-        sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.assertEqual(self.fake.sent, [("PROJ-1", "customfield_20001", 3.5)] * 2)
-
     def test_F7_3_fifty_minutes_is_0_83(self):
+        # The number the automatic write sends (autopush.push_waiting → common.worked_hours).
         self.add("2026-11-18T10:00", 50)
-        sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.assertEqual(self.fake.sent[-1][2], 0.83)
+        self.assertEqual(common.worked_hours(self.store, "PROJ-1"), 0.83)
         # A session's stretch counts by its share, with the manual hours.
         self.store.segments["sessions"]["s1"] = {"1795000000": {"end": 1795003600, "shares": {"PROJ-1": 50.0, "PROJ-2": 50.0}, "open": False, "name": ""}}
         self.store.save()
         self.store = Store(self.dir.name)
-        sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.assertEqual(self.fake.sent[-1][2], 1.33)
+        self.assertEqual(common.worked_hours(self.store, "PROJ-1"), 1.33)
 
-    def test_F7_4_nothing_worked_is_refused_before_jira_is_asked(self):
-        with self.assertRaisesRegex(ValueError, "還沒有投入時數"):
-            sprint.hours_push(self.store, {"key": "PROJ-2"})
-        self.assertEqual(self.fake.sent, [])
-
-    def test_F7_5_F7_8_the_field_is_optional_and_only_a_custom_field(self):
+    def test_F7_5_F7_8_the_actual_hours_field_is_optional_and_only_a_custom_field(self):
         for bad in ("summary", "CUSTOMFIELD_1", "customfield_1 2"):
             with self.assertRaisesRegex(ValueError, "「實際時數欄位」要是 customfield_<數字>"):
                 sprint.config_set(self.store, {"actualHoursField": bad})
         self.assertEqual(sprint.config_set(self.store, {"actualHoursField": " customfield_77 "})["config"]["actualHoursField"], "customfield_77")
         self.assertEqual(sprint.config_set(self.store, {"actualHoursField": ""})["config"]["actualHoursField"], "")
-        self.store._taken = self.store._dump()
-        self.add("2026-11-18T10:00", 60)
-        self.store.config["actualHoursField"] = ""
-        with self.assertRaisesRegex(ValueError, "設定裡沒有「實際時數欄位」"):
-            sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.store.config["actualHoursField"] = "summary"       # stored wrong some other way
-        with self.assertRaisesRegex(ValueError, "實際時數欄位"):
-            sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.assertEqual(self.fake.sent, [])
-
-    def test_F7_6_a_refusal_from_jira_is_shown(self):
-        self.add("2026-11-18T10:00", 60)
-        self.fake.fail = JiraError("PUT /rest/api/3/issue/PROJ-1 → HTTP 403 沒有權限", 403)
-        with self.assertRaisesRegex(JiraError, "403"):
-            sprint.hours_push(self.store, {"key": "PROJ-1"})
-
-    def test_only_a_known_ticket_and_the_lock_is_free_while_jira_is_asked(self):
-        self.add("2026-11-18T10:00", 60)
-        for key in ("PROJ-404", "proj-1", "PROJ-1/../x", ""):
-            with self.assertRaisesRegex(ValueError, "單號格式不對|不認得"):
-                sprint.hours_push(self.store, {"key": key})
-
-        def meanwhile():
-            with open(os.path.join(self.dir.name, ".lock"), "w") as probe:
-                fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                fcntl.flock(probe, fcntl.LOCK_UN)
-            other = Store(self.dir.name)
-            other.add_manual("PROJ-1", IN_SPRINT, 30, note="同時記的")
-            other.save()
-        self.fake.during = meanwhile
-        state = sprint.hours_push(self.store, {"key": "PROJ-1"})
-        self.assertEqual(self.fake.sent, [("PROJ-1", "customfield_20001", 1.0)])       # what was worked when the button was pressed
-        self.assertEqual(sorted(m.get("note", "") for m in self.store.segments["manual"]), ["", "同時記的"])
-        # Both start at 10:00: the 30 min lie inside the hour and count once (batch 19: was 5400).
-        self.assertEqual(next(t for t in state["sprint"]["tickets"] if t["key"] == "PROJ-1")["seconds"], 3600)
-
-    def test_F7_7_a_dry_run_never_reaches_jira(self):
-        self.add("2026-11-18T10:00", 60)
-        common.jira = self.real
-        made, real = [], common.Jira
-        common.Jira = lambda *a: made.append(a)
-        saved = {k: os.environ.pop(k, None) for k in ("CUBI_SPRINT_DIR", "CUBI_RENDER")}
-        os.environ["CUBI_RENDER"] = "1"
-        try:
-            with self.assertRaisesRegex(JiraError, "離線渲染不連 Jira"):
-                sprint.hours_push(self.store, {"key": "PROJ-1"})
-        finally:
-            common.Jira = real
-            for k, v in saved.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        self.assertEqual(made, [])
-
-
-if __name__ == "__main__":
-    unittest.main()
