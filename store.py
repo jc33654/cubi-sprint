@@ -60,6 +60,9 @@ DEFAULT_CONFIG = {
     "estimateDirs": {},
     # What the user can mark a ticket with beside Jira's status (progress.py), in this order.
     "progressStates": ["等出帳結果", "等確認", "code review", "等回應"],
+    # Where a ticket's "/jira" opens an ordinary Claude Code session (jira_run.py). Empty until the
+    # user picks one: that session has all of the user's permissions.
+    "jiraSessionDir": "",
 }
 
 

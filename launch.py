@@ -114,6 +114,12 @@ def quote(s):
     return "'" + s.replace("'", "'\\''") + "'"
 
 
+def plain_command(directory, prompt):
+    """The line to paste for an ordinary session (jira.brief): Cubi's SessionLaunch.command with no
+    restricted part, word for word. No flags: the session is the user's own, as typed in a terminal."""
+    return " ".join(["cd", quote(directory), "&&", "claude", "--", quote(prompt)])
+
+
 def command(data_dir, directory, prompt, read_dirs, actions):
     """The line to paste: Cubi's restricted session, word for word, with the handback script in the
     allow rules. Refused (ValueError) rather than handed out when it could not hold."""

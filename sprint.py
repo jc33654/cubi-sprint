@@ -21,6 +21,7 @@ from common import check_payload, dry_run, jira  # noqa: E402,F401
 from estimate_comment import estimate_comment  # noqa: E402
 from estimates import estimate_brief, estimate_dismiss, estimate_suggest  # noqa: E402
 from item_actions import item_delete, item_rename  # noqa: E402
+from jira_run import jira_brief  # noqa: E402
 from jira import JiraError  # noqa: E402
 from panel import CONFIG_KEYS, config_set, hint_seen, panel_state  # noqa: E402,F401
 from progress import ticket_progress  # noqa: E402
@@ -36,7 +37,7 @@ ACTIONS = {
     "review.brief": review_brief, "timer.start": timer_start, "timer.stop": timer_stop,
     "tick": tick, "panel.state": panel_state,
     "sprint.new": sprint_new, "sprint.update": sprint_update, "sprint.select": sprint_select, "sprint.sync": sprint_sync,
-    "ticket.add": ticket_add, "ticket.remove": ticket_remove, "tickets.remove": tickets_remove, "ticket.keep": ticket_keep, "ticket.update": ticket_update, "ticket.transition": ticket_transition, "ticket.progress": ticket_progress, "points.push": points_push, "estimate.set": estimate_set,
+    "ticket.add": ticket_add, "ticket.remove": ticket_remove, "tickets.remove": tickets_remove, "ticket.keep": ticket_keep, "ticket.update": ticket_update, "ticket.transition": ticket_transition, "ticket.progress": ticket_progress, "jira.brief": jira_brief, "points.push": points_push, "estimate.set": estimate_set,
     "estimate.brief": estimate_brief, "estimate.suggest": estimate_suggest, "estimate.dismiss": estimate_dismiss, "estimate.comment": estimate_comment,
     "time.add": time_add, "time.preview": time_preview, "time.update": time_update, "time.remove": time_remove,
     "review.update": review_update, "review.export": review_export, "review.resend": review_resend,
@@ -45,7 +46,7 @@ ACTIONS = {
 # Their stdout is a path for cubi's `reveal`, so an error must go to stderr with a non-zero exit.
 RAW_ACTIONS = {"review.export"}
 # Answers only: nothing saved, even what loading filled in (a missing default), and nothing queued.
-READ_ONLY_ACTIONS = {"time.preview"}
+READ_ONLY_ACTIONS = {"time.preview", "jira.brief"}
 
 
 def main(argv):

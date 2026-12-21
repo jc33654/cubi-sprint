@@ -62,7 +62,7 @@
   table.tickets.compact input.est { width: 44px !important; }
   table.tickets.compact td.st { padding-left: 4px; padding-right: 4px; }
   .dir-row { grid-column: 1 / -1; flex-wrap: nowrap; }
-  .cubi-field:has(> #c-estimateSessionDir) { grid-column: 1 / -1; }   /* as wide as the project rows below it */
+  .cubi-field:has(> #c-estimateSessionDir), .cubi-field:has(> #c-jiraSessionDir) { grid-column: 1 / -1; }   /* as wide as the project rows below it */
   .dir-row .dir-key { width: 56px; font-weight: 600; flex: none; }
   .dir-row input { flex: 1 1 auto; min-width: 0; }
   .ai-pick { margin: 0; vertical-align: middle; width: 16px; height: 16px; }   /* in the star's column while choosing */
@@ -267,7 +267,7 @@ let compactTickets = false;
 // changes the scroller's width, so it does not flip back and forth at the edge. Measured after a
 // redraw (not a CSS container query, which made the page jump: batch 27).
 const SUMMARY_MIN = 160;
-function actionsWidth() { return 152 + (state.config.actualPointsField ? 34 : 0); }
+function actionsWidth() { return 186 + (state.config.actualPointsField ? 34 : 0); }   // ＋ ✨ ▶ ⚑ －, and 寫回 when set: 34px each
 function fullFrom() { return 36 + 112 + 68 + 150 + 128 + actionsWidth() + statusWidth(state.sprint?.tickets || []) + SUMMARY_MIN; }
 // The side menu goes to icons when the full one (282px around the table, 146 with icons) would push
 // the table into its compact layout.
@@ -484,6 +484,7 @@ function renderOverview() {
       <td class="num actions"><span class="cubi-row acts">
         <button class="cubi-btn icon" data-time="${esc(t.key)}" title="補記時間（會議、討論）">${ic("plus", 15)}</button>
         <button class="cubi-btn icon" data-ai-est="${esc(t.key)}" title="${esc(aiEstimateOff(t) || "AI 估點：開一個 Claude Code 讀這張單與程式碼，給建議點數；你按「採用」才寫進 Jira")}" ${aiEstimateOff(t) ? "disabled" : ""}>${ic("sparkles", 15)}</button>
+        <button class="cubi-btn icon" data-jira-run="${esc(t.key)}" title="${esc(`執行 /jira：在設定的資料夾開一個一般的 Claude Code session，第一句是「/jira ${t.key}」。它有你全部的權限（Jira、log、程式碼），用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上別人寫的內容會交給它`)}">${ic("play", 15)}</button>
         <button class="cubi-btn icon" data-transition="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "換 Jira 狀態"}" ${t.notFound ? "disabled" : ""}>${ic("flag", 15)}</button>
         ${state.config.actualPointsField ? `<button class="cubi-btn icon" data-push="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "這張單所有投入（含之前的 sprint）換算的點數寫回 Jira"}" ${t.notFound ? "disabled" : ""}>${ic("download", 15)}</button>` : ""}
         <button class="cubi-btn icon" data-remove-ticket="${esc(t.key)}" title="移出這一期（會先問你）">${ic("minus", 15)}</button></span></td></tr>`;
@@ -1050,6 +1051,10 @@ function bindOverview(el) {
   el.querySelectorAll("[data-remove-yes]").forEach(b => b.addEventListener("click", async () => { confirmRemove = null; if (await refresh("ticket.remove", { key: b.dataset.removeYes }) && !state.notices?.length) status(`${b.dataset.removeYes} 已移出這一期`); }));
   el.querySelectorAll("[data-remove-no]").forEach(b => b.addEventListener("click", () => { confirmRemove = null; render(); }));
   // A second click before the row redraws opens nothing; a failed start gives the button back.
+  el.querySelectorAll("[data-jira-run]").forEach(b => b.addEventListener("click", () => {
+    b.disabled = true;
+    runJira(b.dataset.jiraRun).finally(() => { if (b.isConnected) b.disabled = false; });
+  }));
   el.querySelectorAll("[data-ai-est]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.aiEst; b.disabled = true;
     startEstimate(k).finally(() => { const t = state.sprint?.tickets.find(x => x.key === k); if (b.isConnected && t) b.disabled = !!aiEstimateOff(t); });
@@ -1188,7 +1193,12 @@ function sayAiLate() {
 // Cubi's 開啟. Built with textContent and value only: the command carries the prompt.
 const openRestricted = b => window.cubiHost?.sessionNew === false ? pasteCommand(b)
   : bridge().postMessage({ action: "session.new", args: [JSON.stringify({ directory: b.directory, prompt: b.prompt, restricted: true, readDirs: b.readDirs, allowActions: b.allowActions })] });
-function pasteCommand(b) {
+const RESTRICTED_PASTE = {
+  title: "在終端機貼上這一行，開一個受限的 Claude Code session",
+  note: b => `它只能讀 ${b.directory} 與資料檔，只能跑寫回面板的那一條指令。這裡沒有 Cubi 替你把關，貼之前請看過整行。`,
+  pasted: "貼好了，開始等",
+};
+function pasteCommand(b, words = RESTRICTED_PASTE) {
   if (!b.command) return Promise.resolve({ ok: false, err: "沒有拿到要貼的指令" });
   return new Promise(done => {
     const el = (tag, props) => Object.assign(document.createElement(tag), props);
@@ -1197,7 +1207,7 @@ function pasteCommand(b) {
     const text = el("textarea", { readOnly: true, value: b.command });
     text.style.cssText = "width:100%;min-height:140px;font:12px/1.45 ui-monospace,Menlo,monospace;margin:10px 0";
     const copy = el("button", { className: "cubi-btn primary", textContent: "複製" });
-    const pasted = el("button", { className: "cubi-btn", textContent: "貼好了，開始等" });
+    const pasted = el("button", { className: "cubi-btn", textContent: words.pasted });
     const cancel = el("button", { className: "cubi-btn", textContent: "取消" });
     const finish = r => { box.remove(); done(r); };
     copy.onclick = () => { text.select(); navigator.clipboard.writeText(b.command).then(() => { copy.textContent = "已複製"; }, () => { copy.textContent = "請按 ⌘C"; }); };
@@ -1205,8 +1215,8 @@ function pasteCommand(b) {
     cancel.onclick = () => finish({ ok: false, cancelled: true });
     const row = el("div", { className: "cubi-row" });
     row.append(copy, el("span", { className: "cubi-spacer" }), pasted, cancel);
-    box.append(el("div", { className: "cubi-card-title", textContent: "在終端機貼上這一行，開一個受限的 Claude Code session" }),
-      el("div", { className: "cubi-muted", textContent: `它只能讀 ${b.directory} 與資料檔，只能跑寫回面板的那一條指令。這裡沒有 Cubi 替你把關，貼之前請看過整行。` }),
+    box.append(el("div", { className: "cubi-card-title", textContent: words.title }),
+      el("div", { className: "cubi-muted", textContent: words.note(b) }),
       text, row);
     document.body.append(box);
     text.focus(); text.select();
@@ -1256,6 +1266,25 @@ async function lookForAi() {
   else if ($("#status").hidden) sayAiLate();
 }
 const startEstimate = key => openEstimate(key);
+// /jira on one ticket (jira_run.py): an ordinary session, the user's own, nothing restricted. Cubi
+// asks before opening it; the browser version shows the line to paste. Nothing waits for an answer.
+const JIRA_PASTE = {
+  title: "在終端機貼上這一行，開一個 Claude Code session 執行 /jira",
+  note: b => `這是一般的 session，在 ${b.directory} 開，有你全部的權限（Jira、log、程式碼），用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上別人寫的內容會交給它。這裡沒有 Cubi 替你把關，貼之前請看過整行。`,
+  pasted: "貼好了",
+};
+const openPlain = b => window.cubiHost?.sessionNew === false ? pasteCommand(b, JIRA_PASTE)
+  : bridge().postMessage({ action: "session.new", args: [JSON.stringify({ directory: b.directory, prompt: b.prompt, restricted: false })] });
+async function runJira(key) {
+  let b;
+  try { b = await call("jira.brief", { key }); } catch (_) { return; }   // the reason is on screen already
+  status(`${key}：正在開 Claude Code…`);
+  let r;
+  try { r = await openPlain(b); }
+  catch (e) { r = { ok: false, err: String(e.message || e) }; }
+  if (!r.ok) { status(r.cancelled ? "" : `${key}：${r.err || "開不了 session"}`, !r.cancelled); return; }
+  status(`已在 ${b.directory} 開 session，第一句是「${b.prompt}」`);
+}
 // Choosing tickets for several at once: a box before each key; one that cannot be estimated now
 // (no code folder, waiting already, not in Jira) cannot be ticked, and no more than AI_MAX may be
 // asked for at once, counting those still waiting.
@@ -1420,6 +1449,10 @@ function renderSettings() {
       ${field("reviewDir", "Markdown 資料夾", "匯出 <資料夾>/<標籤>.md；整理用的資料檔也在這")}
       ${field("reviewSessionDir", "整理用的 session 開在", "「用 Claude 整理」在這裡開 Claude Code")}
     </div>
+    <div class="cubi-section-title">執行 /jira</div><div class="cubi-form">
+      ${field("jiraSessionDir", "/jira 開在", "工單表每列的 ▶ 在這個資料夾開一個一般的 Claude Code session，第一句是「/jira 單號」。留空就不能用")}
+      <p class="dir-note">這個 session 跟你自己在終端機開的一樣：有你全部的權限與 MCP（Jira、log、公司的程式碼，也能寫回 Jira），開的時候不另外限制。它用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上的內容會交給這個 session，那是別人寫的。</p>
+    </div>
     <div class="cubi-section-title">AI 估點</div><div class="cubi-form">
       ${field("estimateSessionDir", "預設的程式碼資料夾", "工單表每列的「AI 估點」在程式碼資料夾開 Claude Code，讀這張單和資料夾裡的程式碼，給建議點數。下面沒有指定資料夾的專案用這個；兩邊都留空，那個專案的單就不能用")}
       <div class="cubi-field" style="grid-column: 1 / -1"><label>各專案的程式碼資料夾 ${tip("依單號前面的專案代號（例如 WEB-123 的 WEB）選資料夾；留空就用上面的預設資料夾")}</label>
@@ -1431,7 +1464,7 @@ function renderSettings() {
     const r = await bridge().postMessage({ action: "pick.dir" });
     if (r && r.ok && r.path) { const f = $(`#c-dir-${CSS.escape(b.dataset.pickDir)}`); f.value = r.path; f.dispatchEvent(new Event("input", { bubbles: true })); }
   }));
-  $("#c-save", el).onclick = () => { const p = {}; ["site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules"].forEach(k => { p[k] = $("#c-" + k).value; });
+  $("#c-save", el).onclick = () => { const p = {}; ["site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "jiraSessionDir"].forEach(k => { p[k] = $("#c-" + k).value; });
     p.estimateDirs = Object.fromEntries([...el.querySelectorAll("[data-dir-project]")].map(i => [i.dataset.dirProject, i.value])); p.autoPushHours = $("#c-autoPushHours").checked;
     p.progressStates = $("#c-progressStates").value.split("\n").map(x => x.trim()).filter(Boolean); refresh("config.set", p, el.querySelectorAll("[id^=c-]")); };
 }

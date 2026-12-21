@@ -12,7 +12,7 @@ import review
 from common import FIELD_RE, JIRA_AHEAD_HOURS, rows_for
 from store import empty_review
 
-CONFIG_KEYS = ("site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "autoPushHours", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "estimateDirs", "progressStates")
+CONFIG_KEYS = ("site", "netrc", "projectKey", "jql", "pointsField", "actualPointsField", "actualHoursField", "autoPushHours", "hoursPerPoint", "cadenceAnchor", "reviewEventStart", "reviewEventMinutes", "reviewDir", "reviewSessionDir", "estimateSessionDir", "estimateRules", "estimateDirs", "progressStates", "jiraSessionDir")
 PROGRESS_STATES_MAX = 12
 PROGRESS_STATE_MAX = 20
 ESTIMATE_RULES_MAX = 500
@@ -246,6 +246,8 @@ def config_set(store, p):
             raise ValueError("review 事件長度要在 5 到 480 分鐘之間")
     if new.get("estimateSessionDir"):
         check_code_dir(new["estimateSessionDir"], "AI 估點預設")
+    if new.get("jiraSessionDir"):
+        check_code_dir(new["jiraSessionDir"], "/jira session ")
     if "estimateRules" in new:
         new["estimateRules"] = rules = new["estimateRules"].replace("\r\n", "\n")
         if len(rules) > ESTIMATE_RULES_MAX:

@@ -39,6 +39,7 @@ sprint/index.html
 sprint/item_actions.py
 sprint/items.py
 sprint/jira.py
+sprint/jira_run.py
 sprint/launch.py
 sprint/manifest.json
 sprint/panel.py
