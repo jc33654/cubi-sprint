@@ -58,7 +58,7 @@ DEFAULT_CONFIG = {
     # A project's own code folder for the AI estimate ({"WEB": "~/code/web"}); a project with none
     # uses estimateSessionDir.
     "estimateDirs": {},
-    # What the user can mark a ticket with beside Jira's status (progress.py), in this order.
+    # What the user can mark a ticket with beside Jira's status (progress.py, a history per ticket), in this order.
     "progressStates": ["等出帳結果", "等確認", "code review", "等回應"],
     # Where a ticket's "/jira" opens an ordinary Claude Code session (jira_run.py). Empty until the
     # user picks one: that session has all of the user's permissions.
@@ -175,7 +175,7 @@ class Store(TimerMixin, HoursMixin, ItemsMixin):
 
     def ticket(self, key):
         return self.tickets.setdefault(key, {"key": key, "summary": "", "status": "", "done": False,
-                                             "estimate": None, "doneAt": None, "notes": "", "progress": None})
+                                             "estimate": None, "doneAt": None, "notes": "", "progressLog": []})
 
     def add_to_sprint(self, label, key):
         s = self.sprint(label)

@@ -84,6 +84,21 @@ def category(done, estimate, actual):
     return CATEGORIES[3] if over else CATEGORIES[2]
 
 
+def progress_log(ticket):
+    """A ticket's 執行狀態 entries ({state, note, at[, editedAt]}), oldest first. A ticket marked before
+    there was a history (batch S2) holds one entry as `progress`; it is read as a history of one."""
+    if ticket.get("progressLog"):
+        return ticket["progressLog"]
+    old = ticket.get("progress")
+    return [old] if isinstance(old, dict) else []
+
+
+def progress_latest(ticket):
+    """The newest entry, or None when there is none or the newest is a clear (state "")."""
+    log = progress_log(ticket)
+    return log[-1] if log and log[-1]["state"] else None
+
+
 def ticket_rows(sprint, tickets, hours, hours_per_point=8.0, totals=None):
     """One row per ticket. `actual` is hours ÷ hours-per-point (None while nothing was worked);
     `kinds` is the hours by kind of work."""
@@ -101,7 +116,8 @@ def ticket_rows(sprint, tickets, hours, hours_per_point=8.0, totals=None):
             "remaining": remaining_seconds(t.get("estimate"), (totals or hours).get(key, {}).get("total", 0.0), hours_per_point),
             "estimate": t.get("estimate"), "actual": actual, "notes": t.get("notes", ""),
             "starred": bool(t.get("starred")), "notFound": bool(t.get("notFound")),
-            "progress": t.get("progress"),   # the user's own 執行狀態 (progress.py), this computer only
+            # The user's own 執行狀態 (progress.py), this computer only: the newest entry, and them all.
+            "progress": progress_latest(t), "progressLog": progress_log(t),
             # An AI estimate: asked for and not back yet, or back and waiting for a person.
             "suggestPending": bool(suggestion.get("pending")),
             "suggestWaiting": ai_waiting(suggestion),   # pending and not yet given up on: ✨ is off

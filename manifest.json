@@ -25,6 +25,8 @@
     "ticket.keep":       { "run": ["/usr/bin/python3", "$plugin/sprint.py", "ticket.keep"],       "args": ["text"], "stdin": 1 },
     "ticket.update":     { "run": ["/usr/bin/python3", "$plugin/sprint.py", "ticket.update"],     "args": ["text"], "stdin": 1 },
     "ticket.progress":   { "run": ["/usr/bin/python3", "$plugin/sprint.py", "ticket.progress"],   "args": ["text"], "stdin": 1 },
+    "progress.update":   { "run": ["/usr/bin/python3", "$plugin/sprint.py", "progress.update"],   "args": ["text"], "stdin": 1 },
+    "progress.remove":   { "run": ["/usr/bin/python3", "$plugin/sprint.py", "progress.remove"],   "args": ["text"], "stdin": 1 },
     "jira.brief":        { "run": ["/usr/bin/python3", "$plugin/sprint.py", "jira.brief"],        "args": ["text"], "stdin": 1 },
     "ticket.transition": { "run": ["/usr/bin/python3", "$plugin/sprint.py", "ticket.transition"], "args": ["text"], "stdin": 1 },
     "estimate.set":      { "run": ["/usr/bin/python3", "$plugin/sprint.py", "estimate.set"],      "args": ["text"], "stdin": 1 },

@@ -36,6 +36,8 @@ CASES = {
     "tickets.remove": ({"keys": ["PROJ-1"]}, ("sprint",), None),
     "ticket.keep": ({"key": "PROJ-1"}, ("sprint",), None),
     "ticket.progress": ({"key": "PROJ-1", "state": "等確認", "note": "等 PM 回"}, ("sprint", "config"), None),
+    "progress.update": ({"key": "PROJ-1", "index": 0, "at": 1.0, "state": "等確認"}, (), "找不到這一筆執行狀態"),
+    "progress.remove": ({"key": "PROJ-1", "index": 0, "at": 1.0}, (), "找不到這一筆執行狀態"),
     "ticket.transition": ({"key": "PROJ-1"}, (), NO_JIRA),
     "points.push": ({"key": "PROJ-1"}, (), "實際點數欄位"),
     "estimate.set": ({"key": "PROJ-1", "value": "3"}, (), NO_JIRA),
