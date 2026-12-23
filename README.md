@@ -37,6 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/in
 | `~/.config/cubi-sprint/bin/sprint-handback` | AI 估點與整理回顧的 session 寫回結果用的指令（瀏覽器版用；路徑不能有空白，所以不放在套件資料夾）。原本的跟這一版不同時會換掉並說一聲 |
 | `~/Applications/Sprint.app` | 開瀏覽器版的 app，在你的 Mac 上用 macOS 內建的 `osacompile` 現做（不是下載來的）。那個位置已有別的 Sprint.app 時什麼都不裝 |
 
+- 各版的變化見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 - 指定版本：`SPRINT_VERSION=v0.1.0`；用自己打包的 zip：`SPRINT_LOCAL_ZIP=dist/sprint.zip`（旁邊要有 `sprint.zip.sha256`）。
 - 有 Cubi：需要 Cubi 0.3.0 以上（更早的 Cubi 沒有實測過）。裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。只用瀏覽器版就不用裝 Cubi。
 - 沒有 Cubi：打開「應用程式」裡的 Sprint（在家目錄的「應用程式」資料夾，Spotlight 搜「Sprint」也找得到）。Dock 上出現 Sprint 圖示、瀏覽器開出面板；點 Dock 上的圖示會在新分頁再開一次面板，舊的分頁會自己關掉；瀏覽器不讓它關的話，舊分頁會寫「已在新分頁開啟，可以關掉這一頁」，停止更新、也不再動資料。要停止就在 Dock 上的 Sprint 圖示按右鍵 → 結束，面板分頁幾秒內會自己關掉；瀏覽器不讓它關的話，分頁會寫「Sprint 已結束，可以關掉這一頁」，不再動資料。Sprint 沒有自己的視窗，按 ⌘Q 結束的是當時在最前面的瀏覽器，不是 Sprint。
