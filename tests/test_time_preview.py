@@ -17,6 +17,7 @@ import common
 import sprint
 import worklog
 from store import Store
+from tests.test_items import old_mark
 
 T0 = 1795000020.0 - 1795000020.0 % 60          # a whole minute
 H, M = 3600, 60
@@ -58,10 +59,10 @@ class PreviewTests(unittest.TestCase):
     def session_minutes(self):
         return {k: v["session"] / 60 for k, v in self.store.hours_by_key().items()}
 
-    def assert_preview_is_what_add_takes(self, start, minutes):
-        said = {o["label"]: o["minutes"] for o in self.preview(start, minutes)["overlaps"]}
+    def assert_preview_is_what_add_takes(self, start, minutes, key="PROJ-3"):
+        said = {o["label"]: o["minutes"] for o in self.preview(start, minutes, key)["overlaps"]}
         before = self.session_minutes()
-        worklog.time_add(self.store, {"key": "PROJ-3", "start": at(start), "minutes": minutes, "kind": "開發"})
+        worklog.time_add(self.store, {"key": key, "start": at(start), "minutes": minutes, "kind": "開發"})
         after = self.session_minutes()
         took = {k: before.get(k, 0) - after.get(k, 0) for k in set(before) | set(after)}
         took = {k: v for k, v in took.items() if round(v) > 0}
@@ -72,25 +73,28 @@ class PreviewTests(unittest.TestCase):
 
     def test_shares_split_the_minutes_as_hours_by_key_does(self):
         self.stretch("s1", T0, T0 + 2 * H, {"PROJ-1": 50.0, "PROJ-2": 50.0})
-        said = self.assert_preview_is_what_add_takes(T0 + 30 * M, 30)
-        self.assertEqual(said, {"PROJ-1": 15, "PROJ-2": 15})
+        self.assertEqual(self.preview(T0 + 30 * M, 30)["overlaps"], [])                    # PROJ-3's: takes from neither
+        said = self.assert_preview_is_what_add_takes(T0 + 30 * M, 30, "PROJ-1")
+        self.assertEqual(said, {"PROJ-1": 15})
 
     def test_what_an_earlier_record_already_took_is_not_taken_again(self):
         self.stretch("s1", T0, T0 + 2 * H, {"PROJ-1": 100.0})
-        self.store.add_manual("PROJ-2", T0, 40)
-        said = self.assert_preview_is_what_add_takes(T0 + 20 * M, 40)
+        old_mark(self.store.add_manual("PROJ-2", T0, 40))                                   # written up to 12-22: took PROJ-1's 40m
+        said = self.assert_preview_is_what_add_takes(T0 + 20 * M, 40, "PROJ-1")
         self.assertEqual(said, {"PROJ-1": 20})
 
     def test_a_running_session_counts_up_to_its_last_update(self):
         self.stretch("s1", T0, T0 + H, {"PROJ-1": 100.0}, open=True)
-        said = self.assert_preview_is_what_add_takes(T0 + 30 * M, 60)
+        said = self.assert_preview_is_what_add_takes(T0 + 30 * M, 60, "PROJ-1")
         self.assertEqual(said, {"PROJ-1": 30})
 
     def test_a_work_item_and_an_unbound_stretch_are_named_and_nothing_is_said_without_overlap(self):
         self.stretch("s1", T0, T0 + H, item="內部工具維護", counted=True)
         self.stretch("s2", T0 + 2 * H, T0 + 3 * H)
-        said = sorted(self.preview(T0 + 30 * M, 120)["overlaps"], key=lambda o: o["label"])
-        self.assertEqual(said, sorted([{"label": "內部工具維護", "minutes": 30}, {"label": "沒有綁單", "minutes": 30}], key=lambda o: o["label"]))
+        self.assertEqual(self.preview(T0 + 30 * M, 120)["overlaps"], [])                    # PROJ-3's: neither is its own
+        item = {"key": "", "item": "內部工具維護", "start": at(T0 + 30 * M), "minutes": 120}
+        # The item's own session is named; an unbound one never is (no record takes from it).
+        self.assertEqual(worklog.time_preview(self.store, item)["overlaps"], [{"label": "內部工具維護", "minutes": 30}])
         self.assertEqual(self.preview(T0 + 4 * H, 30)["overlaps"], [])
 
     def test_a_half_typed_form_has_no_overlaps_not_an_error(self):

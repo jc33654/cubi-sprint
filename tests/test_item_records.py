@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime
 
 import worklog
-from tests.test_items import Base, H, T0
+from tests.test_items import Base, H, T0, old_mark
 
 at = lambda ts: datetime.fromtimestamp(ts).isoformat(timespec="minutes")   # noqa: E731
 
@@ -13,6 +13,16 @@ at = lambda ts: datetime.fromtimestamp(ts).isoformat(timespec="minutes")   # noq
 class RecordsUnderItemsTests(Base):
     def add(self, start, minutes=60, **p):
         return worklog.time_add(self.store, {"key": "", "start": at(start), "minutes": minutes, "kind": "會議", **p})
+
+    def add_old(self, start, minutes=60, payload=None, **p):
+        """time.add's `added` for the same record written up to 12-22 (old_mark): what it took worked
+        out the way time_add does (cut_by on session_hours before and after). `payload`: a ticket's."""
+        before = worklog.session_hours(self.store)
+        added = (worklog.time_add(self.store, payload) if payload else self.add(start, minutes, **p))["added"]
+        old_mark(self.store.segments["manual"][-1])
+        held = self.store.sprint(added["sprint"]) if added["sprint"] else None
+        added["cut"], added["cutMinor"], added["cutMinorIn"] = worklog.cut_by(before, worklog.session_hours(self.store), held)
+        return added
 
     def test_a_record_with_no_ticket_needs_an_item(self):
         for p, said in (({}, "補記要掛在一個工作底下"), ({"item": "  "}, "補記要掛在一個工作底下"),
@@ -54,7 +64,9 @@ class RecordsUnderItemsTests(Base):
         self.assertEqual(added["cut"], [])
         self.bind("s2", "雜事")
         self.report("s2", [(T0 + 4 * H, T0 + 6 * H, False)], {})
-        self.assertEqual(self.add(T0 + 5 * H, 30, item="小工具開發")["added"]["cut"], [{"item": "雜事", "seconds": 0.5 * H, "counted": False, "inSprint": False}])
+        self.assertEqual(self.add_old(T0 + 5 * H, 30, item="小工具開發")["cut"], [{"item": "雜事", "seconds": 0.5 * H, "counted": False, "inSprint": False}])
+        self.store.remove_manual(self.store.segments["manual"][-1]["id"])
+        self.assertEqual(self.add(T0 + 5 * H, 30, item="小工具開發")["added"]["cut"], [])        # written from now on (overOwn)
 
     def test_what_the_records_own_ticket_or_item_already_had_is_said(self):
         # Batch 42 (F42-1): never listed as given way, so said apart: the hours grow by less than the record.
@@ -85,7 +97,10 @@ class RecordsUnderItemsTests(Base):
         self.bind("s4", "雜事")
         self.report("s4", [(T0, T0 + 2 * H, False)], {})
         self.store.add_item("支援", True)
-        added = self.add(T0 + H, 30, item="支援")["added"]
+        added = self.add(T0 + H, 30, item="支援")["added"]                                 # written from now on (overOwn)
+        self.assertEqual((added["cut"], added["cutMinor"]), ([], 0))
+        self.store.remove_manual(self.store.segments["manual"][-1]["id"])
+        added = self.add_old(T0 + H, 30, item="支援")
         self.assertEqual(sorted(added["cut"], key=str), sorted([
             {"key": "OPS-9", "seconds": 0.25 * H, "inSprint": False}, {"key": "PROJ-1", "seconds": 0.25 * H, "inSprint": True},
             {"item": "會議", "seconds": 0.5 * H, "counted": True, "inSprint": True}, {"item": "雜事", "seconds": 0.5 * H, "counted": False, "inSprint": False}], key=str))
@@ -101,22 +116,31 @@ class RecordsUnderItemsTests(Base):
         self.store.add_to_sprint("Sprint8", "PROJ-1")
         late = datetime(2026, 11, 27, 23, 0).timestamp()
         self.report("s1", [(late, late + 2 * H, False)], {"PROJ-1": 100})
-        added = worklog.time_add(self.store, {"key": "PROJ-2", "start": at(late + 0.5 * H), "minutes": 60})["added"]
+        payload = {"key": "PROJ-2", "start": at(late + 0.5 * H), "minutes": 60}
+        self.assertEqual(worklog.time_add(self.store, payload)["added"]["cut"], [])              # written from now on (overOwn)
+        self.store.remove_manual(self.store.segments["manual"][-1]["id"])
+        added = self.add_old(None, payload=payload)
         self.assertEqual(sorted(added["cut"], key=str), sorted([{"key": "PROJ-1", "seconds": 0.5 * H, "inSprint": True},
                                                                 {"key": "PROJ-1", "seconds": 0.5 * H, "inSprint": False, "elsewhere": True}], key=str))
 
     def test_under_a_minute_taken_is_not_listed_but_said(self):
         self.report("s1", [(T0 - H, T0 + 40, False)], {"PROJ-1": 100})
-        added = self.add(T0, 30, item="面試", newItem=True)["added"]
+        added = self.add(T0, 30, item="面試", newItem=True)["added"]                          # written from now on (overOwn)
+        self.assertEqual((added["cut"], added["cutMinor"], added["cutMinorIn"]), ([], 0, 0))
+        self.store.remove_manual(self.store.segments["manual"][-1]["id"])
+        added = self.add_old(T0, 30, item="面試")
         self.assertEqual((added["cut"], added["cutMinor"], added["cutMinorIn"]), ([], 40, 40))
         self.assertFalse(self.add(T0 + 5 * H, 30, item="面試")["added"]["cutMinor"])            # over no session
         self.report("s2", [(T0 + 7 * H, T0 + 8 * H + 30, False)], {"OPS-9": 100})              # not one of Sprint7's
-        added = self.add(T0 + 8 * H, 30, item="面試")["added"]
+        added = self.add(T0 + 8 * H, 30, item="面試")["added"]                                 # written from now on (overOwn)
+        self.assertEqual((added["cutMinor"], added["cutMinorIn"]), (0, 0))
+        self.store.remove_manual(self.store.segments["manual"][-1]["id"])
+        added = self.add_old(T0 + 8 * H, 30, item="面試")
         self.assertEqual((added["cutMinor"], added["cutMinorIn"]), (30, 0))
 
     def test_a_record_written_before_stays_as_it_was(self):
         old = self.store.add_manual(None, T0, 180, "開發", "測試", calendar=True, sprint="Sprint7", counted=True)
-        old.pop("overSession")
+        old.pop("overOwn")
         self.add(T0 + 4 * H, item="面試", newItem=True)
         self.assertEqual(self.sprint_seconds(), 3.0)
         worklog.time_update(self.store, {"id": old["id"], "minutes": 120})

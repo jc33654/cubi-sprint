@@ -42,9 +42,11 @@ class HoursMixin:
         belongs to `sprint`; `counted` says whether it adds to the sprint's hours; a work item's
         timer also names its `item`.
 
-        Marked `overSession`: its minutes are taken out of every session's own stretches (any
-        ticket, or none), so they count once, as this record. Records written before the mark
-        leave the stretches as they were."""
+        Marked `overOwn`: its minutes are taken out of the session stretches of its own ticket (its
+        share of them; each of its tickets when it is split) or, with no ticket, of its own work item,
+        so they count once, as this record; other tickets' and items' sessions, and unbound ones, keep
+        theirs. Records from 12-22 and before are marked `overSession` and keep taking their minutes
+        out of every session (see manual_cuts); records from before that mark leave them alone."""
         try:
             start = float(start)
         except (TypeError, ValueError):
@@ -53,7 +55,7 @@ class HoursMixin:
         if start != start:
             raise ValueError("開始時間與長度要是數字")
         entry = {"id": uuid.uuid4().hex[:12], "key": key, "start": start, "end": start + minutes * 60,
-                 "kind": kind, "note": note, "calendar": bool(calendar), "added": time.time(), "overSession": True}
+                 "kind": kind, "note": note, "calendar": bool(calendar), "added": time.time(), "overOwn": True}
         if key is None:
             entry.update(sprint=sprint, counted=bool(counted))
         if item:
@@ -67,8 +69,26 @@ class HoursMixin:
         return len(self.segments["manual"]) < before
 
     def manual_cuts(self):
-        """The spans session stretches give way to (see add_manual)."""
+        """The spans every session stretch gives way to: the records marked `overSession`."""
         return [(m["start"], m["end"]) for m in self.segments["manual"] if m.get("overSession")]
+
+    def own_cuts(self):
+        """The spans of the records marked `overOwn`, by what they count for (see counts_for): only
+        the session time that counts for the same gives way to them. A booked timer's also by its
+        session (("session", id)): that session's own stretches give way to it whatever they were
+        bound to while it ran (a ticket let go before it stopped is not in its shares)."""
+        out = {}
+        for m in self.segments["manual"]:
+            if m.get("overOwn"):
+                for target in counts_for(m) + ([("session", m["session"])] if m.get("session") else []):
+                    out.setdefault(target, []).append((m["start"], m["end"]))
+        return out
+
+    def stretch_pieces(self, sid, start, seg, cuts, own, target):
+        """A stretch of session `sid` as `target` (one of its tickets, or ("item", name)) counts it:
+        without what `overSession` records cover, what `target`'s own `overOwn` ones do, and what
+        the session's own booked timers do."""
+        return self.session_pieces(float(start), seg["end"], cuts + own.get(target, []) + own.get(("session", sid), []))
 
     @staticmethod
     def session_pieces(start, end, cuts):
@@ -77,9 +97,9 @@ class HoursMixin:
 
     def _timer_extra(self, m, since, until):
         """A booked timer's seconds in [since, until] that its own session's stretches do not
-        already cover (those minutes are counted as the stretches). One marked `overSession`
-        counts whole: the stretches give way to it."""
-        if m.get("overSession"):
+        already cover (those minutes are counted as the stretches). One marked `overSession` or
+        `overOwn` counts whole: the stretches give way to it."""
+        if m.get("overSession") or m.get("overOwn"):
             return overlap(m["start"], m["end"], since, until)
         own = self.segments["sessions"].get(m.get("session") or "", {})
         secs = overlap(m["start"], m["end"], since, until)
@@ -88,27 +108,27 @@ class HoursMixin:
 
     def _timer_pieces(self, m):
         """A manual entry's time as pieces; a booked timer's without its own session's stretches."""
-        if m.get("overSession"):
+        if m.get("overSession") or m.get("overOwn"):
             return [(m["start"], m["end"])]
         own = self.segments["sessions"].get(m.get("session") or "", {}) if m.get("session") else {}
         return subtract((m["start"], m["end"]), [(float(st), seg["end"]) for st, seg in own.items()])
 
-    def _add_fresh(self, fresh, since, until, bucket, add, cuts):
+    def _add_fresh(self, fresh, since, until, bucket, add, cuts, own):
         """hours_by_key's marked records: each adds, per ticket, only what the ticket's time does
         not already fill (see `take`), the unmarked records counted first."""
         cover = {}
-        for sess in self.segments["sessions"].values():
+        for sid, sess in self.segments["sessions"].items():
             for start, seg in sess.items():
                 if "added" not in seg:
                     for key, pct in (seg.get("shares") or {}).items():
-                        cover.setdefault(key, []).extend(clip(self.session_pieces(float(start), seg["end"], cuts), since, until, pct))
+                        cover.setdefault(key, []).extend(clip(self.stretch_pieces(sid, start, seg, cuts, own, key), since, until, pct))
         for m in self.segments["manual"]:
             if m.get("key") is not None and "added" not in m:
                 for key, pct in (m.get("shares") or {m["key"]: 100}).items():
                     cover.setdefault(key, []).extend(clip(self._timer_pieces(m), since, until, pct))
         for _, _, _, m, pieces, shares in sorted(fresh, key=lambda f: f[:3]):
             for key, pct in shares.items():
-                spans = clip(pieces, since, until, pct)
+                spans = clip(pieces[key] if m is None else pieces, since, until, pct)
                 got = sum(take(cover.setdefault(key, []), lo, hi, rate) for lo, hi, rate in spans)
                 b = bucket(key)
                 if m is None:
@@ -126,12 +146,24 @@ class HoursMixin:
 
     def session_seconds(self, sid, since=None, until=None, key=None):
         """This session's own work in [since, until]: its stretches plus its booked timers, each
-        minute once. With `key`, only that ticket's share of it."""
+        minute once. With `key`, only that ticket's share of it. Without, a stretch that an `overOwn`
+        record cut for some of what it counts for adds each of those as that one counts it."""
         def part(shares):
             return 1.0 if key is None else (shares or {}).get(key, 0) / 100
-        own, cuts = self.segments["sessions"].get(sid, {}), self.manual_cuts()
-        secs = sum(overlap(lo, hi, since, until) * part(seg.get("shares"))
-                   for start, seg in own.items() for lo, hi in self.session_pieces(float(start), seg["end"], cuts))
+        stretches, cuts, own = self.segments["sessions"].get(sid, {}), self.manual_cuts(), self.own_cuts()
+        terms = []   # summed once, in this order: with no `overOwn` record the float sum is the old one to the bit
+        for start, seg in stretches.items():
+            base = self.session_pieces(float(start), seg["end"], cuts)
+            if key is not None:
+                terms += [overlap(lo, hi, since, until) * part(seg.get("shares")) for lo, hi in self.stretch_pieces(sid, start, seg, cuts, own, key)]
+                continue
+            rates = {k: pct / 100 for k, pct in (seg.get("shares") or {}).items()} or ({("item", seg["item"]): 1.0} if seg.get("item") else {})
+            per = {t: self.stretch_pieces(sid, start, seg, cuts, own, t) for t in rates}
+            if all(p == base for p in per.values()):
+                terms += [overlap(lo, hi, since, until) * part(seg.get("shares")) for lo, hi in base]
+            else:
+                terms += [overlap(lo, hi, since, until) * rates[t] for t, pieces in per.items() for lo, hi in pieces]
+        secs = sum(terms)
         for m in self.segments["manual"]:
             if m.get("session") == sid:
                 secs += self._timer_extra(m, since, until) * part(m.get("shares") or {m["key"]: 100})
@@ -167,8 +199,9 @@ class HoursMixin:
         100% at most, records in the order they were added. Different tickets are never compared.
         Unmarked records count as they always did, in the same order, so old numbers stay exactly
         as they were. Session stretches leave out what a manual record marked `overSession` covers,
-        whatever its ticket (see add_manual)."""
-        out, fresh, cuts = {}, [], self.manual_cuts()
+        whatever its ticket, and, per ticket, what one marked `overOwn` for that ticket covers (see
+        add_manual)."""
+        out, fresh, cuts, own = {}, [], self.manual_cuts(), self.own_cuts()
 
         def bucket(key):
             return out.setdefault(key, {"session": 0.0, "manual": 0.0, "meeting": 0.0, "kinds": {}, "entries": []})
@@ -178,12 +211,12 @@ class HoursMixin:
 
         for sid, sess in self.segments["sessions"].items():
             for start, seg in sess.items():
-                pieces = self.session_pieces(float(start), seg["end"], cuts)
+                shares = seg.get("shares") or {}
                 if "added" in seg:
-                    fresh.append((seg["added"], sid, float(start), None, pieces, seg.get("shares") or {}))
+                    fresh.append((seg["added"], sid, float(start), None, {k: self.stretch_pieces(sid, start, seg, cuts, own, k) for k in shares}, shares))
                     continue
-                secs = sum(overlap(lo, hi, since, until) for lo, hi in pieces)
-                for key, pct in (seg.get("shares") or {}).items():
+                for key, pct in shares.items():
+                    secs = sum(overlap(lo, hi, since, until) for lo, hi in self.stretch_pieces(sid, start, seg, cuts, own, key))
                     bucket(key)["session"] += secs * pct / 100
                     add(bucket(key), SESSION_KIND, secs * pct / 100)
         for m in self.segments["manual"]:
@@ -205,7 +238,7 @@ class HoursMixin:
                 if m.get("kind") in MEETING_KINDS:
                     bucket(key)["meeting"] += part
         if fresh:
-            self._add_fresh(fresh, since, until, bucket, add, cuts)
+            self._add_fresh(fresh, since, until, bucket, add, cuts, own)
         for b in out.values():
             b["total"] = b["session"] + b["manual"]
         return out
@@ -249,6 +282,13 @@ class HoursMixin:
         # Newest first, manual entries ahead of stretches, so a busy week never starves a fresh meeting.
         entries.sort(key=lambda e: (not e["marker"].startswith("sprint:manual:"), -e["start"]))
         return entries[:50]
+
+
+def counts_for(m):
+    """What a manual record counts for: its tickets, or ("item", name) for work with no ticket."""
+    if m.get("key") is not None:
+        return list(m.get("shares") or {m["key"]: 100})
+    return [("item", m["item"])] if m.get("item") else []
 
 
 def check_minutes(minutes):

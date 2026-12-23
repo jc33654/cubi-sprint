@@ -22,20 +22,18 @@ def added_start(p):
     return parse_start(p.get("start"))
 
 
-def session_overlaps(store, start, end):
-    """What a 補記 over [start, end] takes from the session stretches there, in minutes by what they
-    count for: a ticket (by its share), a work item, or nothing. The same pieces hours_by_key counts:
-    what earlier 補記 took is already gone."""
-    took, cuts = {}, store.manual_cuts()
-    for stretches in store.segments["sessions"].values():
+def session_overlaps(store, start, end, target):
+    """What a 補記 over [start, end] for `target` (its ticket, or ("item", name)) takes from the
+    session stretches there, in minutes: only what counts for the same target (its share of a
+    stretch split over tickets), as hours_by_key counts it: what earlier 補記 took is already gone."""
+    took, cuts, own = 0.0, store.manual_cuts(), store.own_cuts()
+    for sid, stretches in store.segments["sessions"].items():
         for st, seg in stretches.items():
-            secs = sum(overlap(lo, hi, start, end) for lo, hi in store.session_pieces(float(st), seg["end"], cuts))
-            if secs <= 0:
-                continue
-            parts = {seg["item"]: 100.0} if seg.get("item") else (seg.get("shares") or {"": 100.0})
-            for label, share in parts.items():
-                took[label] = took.get(label, 0.0) + secs * share / 100
-    return [{"label": label or "沒有綁單", "minutes": round(secs / 60)} for label, secs in sorted(took.items()) if round(secs / 60) > 0]
+            share = 100.0 if isinstance(target, tuple) and seg.get("item") == target[1] else (seg.get("shares") or {}).get(target, 0)
+            if share:
+                took += sum(overlap(lo, hi, start, end) for lo, hi in store.stretch_pieces(sid, st, seg, cuts, own, target)) * share / 100
+    label = target[1] if isinstance(target, tuple) else target
+    return [{"label": label, "minutes": round(took / 60)}] if round(took / 60) > 0 else []
 
 
 def time_preview(store, p):
@@ -44,9 +42,10 @@ def time_preview(store, p):
     try:
         start = added_start(p)
         minutes = check_minutes(p.get("minutes"))
+        target = p["key"] if p.get("key") else ("item", store.known_item(item_name(p.get("item"))) or item_name(p.get("item")))
     except ValueError:
         return {"overlaps": []}
-    return {"overlaps": session_overlaps(store, start, start + minutes * 60)}
+    return {"overlaps": session_overlaps(store, start, start + minutes * 60, target)}
 
 
 def time_add(store, p):

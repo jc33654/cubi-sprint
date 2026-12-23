@@ -8,7 +8,7 @@ from datetime import datetime
 
 import item_actions
 import worklog
-from tests.test_items import Base, H, T0, sess
+from tests.test_items import Base, H, T0, old_mark, sess
 
 at = lambda ts: datetime.fromtimestamp(ts).isoformat(timespec="minutes")   # noqa: E731
 S6 = datetime(2026, 11, 5, 9, 0).timestamp()
@@ -82,9 +82,19 @@ class ItemDeleteRenameTests(Base):
         self.store.add_item("休息", False)
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
         self.add(T0, item="休息")
+        old_mark(self.store.segments["manual"][-1])                                     # written up to 12-22
         self.assertEqual(self.hours("PROJ-1"), 1.0)
         said = self.delete("休息", confirm=False)["itemDelete"]
         self.assertEqual(said["changes"], [{"sprint": "Sprint7", "before": H, "after": 2 * H}])
+        self.delete("休息")
+        self.assertEqual(self.hours("PROJ-1"), 2.0)
+
+    def test_a_record_written_from_now_on_took_nothing_and_gives_nothing_back(self):
+        self.store.add_item("休息", False)
+        self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
+        self.add(T0, item="休息")                                                        # overOwn: not PROJ-1's
+        self.assertEqual(self.hours("PROJ-1"), 2.0)
+        self.assertEqual(self.delete("休息", confirm=False)["itemDelete"]["changes"], [])
         self.delete("休息")
         self.assertEqual(self.hours("PROJ-1"), 2.0)
 

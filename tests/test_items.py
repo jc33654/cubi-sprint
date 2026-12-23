@@ -1,5 +1,7 @@
 """Batch 36: a manual record (a form entry or a booked timer) wins over every session's own
-stretches over the same minutes, whatever their ticket; two sessions do not cut each other. A
+stretches over the same minutes, whatever their ticket; two sessions do not cut each other. Since
+S4 that holds for the records written up to 12-22 (`overSession`, made here with old_mark); one
+written from then on (`overOwn`) wins over its own ticket's or item's session time only. A
 session can be bound to a work item of the user's own instead of tickets: its time is work with
 no ticket, counted in the sprint only if the item says so (as it said when the time was written),
 and it never goes to Jira or the calendar."""
@@ -18,6 +20,13 @@ from store import Store
 
 H = 3600.0
 T0 = datetime(2026, 11, 17, 9, 0).timestamp()
+
+
+def old_mark(m):
+    """A record as b7c1d7e wrote it (up to 12-22): the same, marked `overSession` instead."""
+    del m["overOwn"]
+    m["overSession"] = True
+    return m
 
 
 def sess(sid, segments, name="x"):
@@ -61,28 +70,44 @@ class ItemsTests(Base):
 
     def test_work_with_no_ticket_over_a_session_counts_once(self):                     # A + D
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
-        self.store.add_manual(None, T0 + H, 60, "會議", "事故會議", sprint="Sprint7", counted=True)
+        old = old_mark(self.store.add_manual(None, T0 + H, 60, "會議", "事故會議", sprint="Sprint7", counted=True))
         self.assertEqual(self.hours("PROJ-1"), 1.0)
         self.assertEqual(self.sprint_seconds(), 2.0)
+        self.store.remove_manual(old["id"])
+        self.store.add_manual(None, T0 + H, 60, "會議", "事故會議", sprint="Sprint7", counted=True)  # written from now on (overOwn)
+        self.assertEqual(self.hours("PROJ-1"), 2.0)
+        self.assertEqual(self.sprint_seconds(), 3.0)
 
     def test_work_with_no_ticket_left_out_of_the_sprint_takes_its_minutes_out_too(self):
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
-        self.store.add_manual(None, T0 + H, 60, "會議", "別組的會", sprint="Sprint7", counted=False)
+        old = old_mark(self.store.add_manual(None, T0 + H, 60, "會議", "別組的會", sprint="Sprint7", counted=False))
         self.assertEqual(self.hours("PROJ-1"), 1.0)
         self.assertEqual(self.sprint_seconds(), 1.0)
+        self.store.remove_manual(old["id"])
+        self.store.add_manual(None, T0 + H, 60, "會議", "別組的會", sprint="Sprint7", counted=False)  # written from now on (overOwn)
+        self.assertEqual(self.hours("PROJ-1"), 2.0)
+        self.assertEqual(self.sprint_seconds(), 2.0)
 
     def test_another_tickets_entry_over_a_session_counts_once(self):                  # A + C
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
-        self.store.add_manual("PROJ-2", T0 + H, 60, "會議")
+        old = old_mark(self.store.add_manual("PROJ-2", T0 + H, 60, "會議"))
         self.assertEqual((self.hours("PROJ-1"), self.hours("PROJ-2")), (1.0, 1.0))
         self.assertEqual(self.sprint_seconds(), 2.0)
+        self.store.remove_manual(old["id"])
+        self.store.add_manual("PROJ-2", T0 + H, 60, "會議")  # written from now on (overOwn)
+        self.assertEqual((self.hours("PROJ-1"), self.hours("PROJ-2")), (2.0, 1.0))
+        self.assertEqual(self.sprint_seconds(), 3.0)
 
     def test_a_timer_over_its_own_session_and_a_parallel_one_counts_once(self):      # A + B
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
         self.report("s2", [(T0, T0 + 2 * H, False)], {"PROJ-2": 100})
         self.store.bind("s1", "PROJ-1")
         self.store.timer_start("s1", T0 + H)
-        self.store.timer_stop("s1", T0 + 2 * H)
+        entry, _ = self.store.timer_stop("s1", T0 + 2 * H)
+        # Written from now on (overOwn): PROJ-1's session gives the hour up, s2 keeps both of its own.
+        self.assertEqual((self.hours("PROJ-1"), self.hours("PROJ-2")), (2.0, 2.0))
+        self.assertEqual(self.store.session_seconds("s1"), 2 * H)
+        old_mark(entry)
         # The timer's hour is PROJ-1's; both sessions give it up, s2 keeps its first hour.
         self.assertEqual((self.hours("PROJ-1"), self.hours("PROJ-2")), (2.0, 1.0))
         self.assertEqual(self.store.session_seconds("s1"), 2 * H)
@@ -96,15 +121,20 @@ class ItemsTests(Base):
     def test_records_from_before_the_mark_leave_the_sessions_alone(self):
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
         old = self.store.add_manual(None, T0 + H, 60, "會議", "舊的", sprint="Sprint7")
-        del old["overSession"]
+        del old["overOwn"]
         self.assertEqual(self.hours("PROJ-1"), 2.0)
         self.assertEqual(self.sprint_seconds(), 3.0)                                   # counted twice, as it always was
 
     def test_a_new_record_over_an_old_stretch_still_takes_its_minutes(self):
         self.report("s1", [(T0, T0 + 2 * H, False)], {"PROJ-1": 100})
         del self.store.segments["sessions"]["s1"][str(int(T0))]["added"]              # a stretch from before batch 19
-        self.store.add_manual(None, T0, 30, "會議", "補記", sprint="Sprint7")
+        old = old_mark(self.store.add_manual(None, T0, 30, "會議", "補記", sprint="Sprint7"))
         self.assertEqual(self.hours("PROJ-1"), 1.5)
+        self.store.remove_manual(old["id"])
+        self.store.add_manual(None, T0, 30, "會議", "補記", sprint="Sprint7")  # written from now on (overOwn): not PROJ-1's
+        self.assertEqual(self.hours("PROJ-1"), 2.0)
+        self.store.add_manual("PROJ-1", T0, 30)                                         # PROJ-1's own still takes its minutes
+        self.assertEqual(self.store.hours_by_key()["PROJ-1"]["session"], 1.5 * H)
 
     # ---------- binding a work item ----------
 
@@ -245,7 +275,9 @@ class ItemsTests(Base):
 
 class JiraHoursTests(Base):
     """F36-1: a manual record that takes minutes out of a session's stretches changes that
-    session's tickets too; they wait to have their hours written again, on every path."""
+    session's tickets too; they wait to have their hours written again, on every path. A record
+    written up to 12-22 (old_mark) takes from every session's tickets; one written from then on
+    only from its own ticket's, so it queues its own tickets only (none, with no ticket)."""
 
     def setUp(self):
         super().setUp()
@@ -265,15 +297,30 @@ class JiraHoursTests(Base):
     def entry(self):
         return self.store.segments["manual"][-1]
 
+    def add_old(self, key, start, minutes):
+        """time.add's `added` for the same record written up to 12-22: written, made old, and what
+        it took worked out the way time_add does (cut_by on session_hours before and after)."""
+        before = worklog.session_hours(self.store)
+        added = self.add(key, start, minutes)["added"]
+        old_mark(self.entry())
+        held = self.store.sprint(added["sprint"]) if added["sprint"] else None
+        added["cut"], added["cutMinor"], added["cutMinorIn"] = worklog.cut_by(before, worklog.session_hours(self.store), held)
+        return added
+
     def test_adding_work_with_no_ticket_over_a_session_queues_its_ticket(self):
         self.add("", T0 + H, 60)
-        self.assertEqual(self.waiting(), ["PROJ-1"])
+        self.assertEqual(self.waiting(), [])  # written from now on (overOwn)
+        self.assertEqual(autopush.touched(self.store, old_mark(self.entry())), ["PROJ-1"])
 
     def test_adding_says_which_tickets_gave_way_and_whether_jira_follows(self):
         self.report("s2", [(T0, T0 + 2 * H, False)], {"PROJ-1": 50, "PROJ-2": 50})
-        added = self.add("PROJ-2", T0 + H, 30)["added"]
+        added = self.add_old("PROJ-2", T0 + H, 30)
         # PROJ-1 (100% at most at once) lost 30m; PROJ-2 gained the record: not said to give way.
         self.assertEqual(added["cut"], [{"key": "PROJ-1", "seconds": 0.5 * H, "inSprint": True}])
+        self.assertTrue(added["autoPush"])
+        self.store.remove_manual(self.entry()["id"])
+        added = self.add("PROJ-2", T0 + H, 30)["added"]  # written from now on (overOwn)
+        self.assertEqual(added["cut"], [])
         self.assertTrue(added["autoPush"])
         self.assertEqual(self.add("", T0 + 5 * H, 60)["added"]["cut"], [])               # over no session
         self.store.config["autoPushHours"] = False
@@ -286,24 +333,38 @@ class JiraHoursTests(Base):
     def test_adding_over_a_work_items_session_says_the_item_gave_way(self):
         worklog.session_bind(self.store, {**sess("s7", []), "input": "小工具開發"})
         self.report("s7", [(T0 + 4 * H, T0 + 6 * H, False)])
-        self.assertEqual(self.add("", T0 + 5 * H, 30)["added"]["cut"], [{"item": "小工具開發", "seconds": 0.5 * H, "counted": False, "inSprint": False}])
+        self.assertEqual(self.add_old("", T0 + 5 * H, 30)["cut"], [{"item": "小工具開發", "seconds": 0.5 * H, "counted": False, "inSprint": False}])
+        self.store.remove_manual(self.entry()["id"])
+        self.assertEqual(self.add("", T0 + 5 * H, 30)["added"]["cut"], [])  # written from now on (overOwn): another item's session
 
     def test_adding_another_tickets_entry_queues_both(self):
         self.add("PROJ-2", T0 + H, 60)
-        self.assertEqual(self.waiting(), ["PROJ-1", "PROJ-2"])
+        self.assertEqual(self.waiting(), ["PROJ-2"])  # written from now on (overOwn)
+        self.assertEqual(sorted(autopush.touched(self.store, old_mark(self.entry()))), ["PROJ-1", "PROJ-2"])
         self.add("PROJ-2", T0 + 5 * H, 60)                                             # over no session
         self.assertEqual(self.waiting(), ["PROJ-2"])
 
     def test_moving_an_entry_queues_the_tickets_it_left_and_the_ones_it_reached(self):
         self.report("s2", [(T0 + 5 * H, T0 + 6 * H, False)], {"PROJ-2": 100})
+        self.add("", T0 + H, 60)  # written from now on (overOwn)
+        self.waiting()
+        worklog.time_update(self.store, {"id": self.entry()["id"], "start": datetime.fromtimestamp(T0 + 5 * H).isoformat(timespec="minutes")})
+        self.assertEqual(self.waiting(), [])
+        self.store.remove_manual(self.entry()["id"])
         self.add("", T0 + H, 60)
+        old_mark(self.entry())
         self.waiting()
         worklog.time_update(self.store, {"id": self.entry()["id"], "start": datetime.fromtimestamp(T0 + 5 * H).isoformat(timespec="minutes")})
         self.assertEqual(self.waiting(), ["PROJ-1", "PROJ-2"])
         self.assertEqual(self.hours("PROJ-1"), 2.0)
 
     def test_removing_an_entry_queues_the_session_ticket_it_gave_back_to(self):
+        self.add("", T0 + H, 60)  # written from now on (overOwn)
+        self.waiting()
+        worklog.time_remove(self.store, {"id": self.entry()["id"]})
+        self.assertEqual(self.waiting(), [])
         self.add("", T0 + H, 60)
+        old_mark(self.entry())
         self.waiting()
         worklog.time_remove(self.store, {"id": self.entry()["id"]})
         self.assertEqual(self.waiting(), ["PROJ-1"])
@@ -314,7 +375,8 @@ class JiraHoursTests(Base):
         self.store.bind("s3", "PROJ-2")
         self.store.timer_start("s3", T0 + H)
         worklog.timer_stop(self.store, {"sid": "s3"})
-        self.assertEqual(self.waiting(), ["PROJ-1", "PROJ-2"])
+        self.assertEqual(self.waiting(), ["PROJ-2"])                                    # its own ticket only (overOwn)
+        self.assertEqual(sorted(autopush.touched(self.store, old_mark(self.entry()))), ["PROJ-1", "PROJ-2"])
         self.store.timer_start("s3", T0 + H)
         self.store.segments["timers"]["s3"]["seen"] = T0 + H
         real, empty = autopush.push_waiting, tempfile.TemporaryDirectory()
@@ -326,7 +388,7 @@ class JiraHoursTests(Base):
             autopush.push_waiting = real
             del os.environ["CUBI_CLAUDE_SESSIONS"]
             empty.cleanup()
-        self.assertEqual(self.waiting(), ["PROJ-1", "PROJ-2"])
+        self.assertEqual(self.waiting(), ["PROJ-2"])
 
 
 if __name__ == "__main__":

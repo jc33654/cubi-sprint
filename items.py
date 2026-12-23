@@ -142,16 +142,17 @@ class ItemsMixin:
 
     def item_work(self, sprint):
         """The sprint's automatic time on work items, per item and counted-or-not, without the
-        minutes a manual record covers. A sprint without both dates holds none of it."""
+        minutes a manual record covers (an `overOwn` one only on its own item's sessions). A sprint
+        without both dates holds none of it."""
         since, until = sprint_range(sprint)
         if since is None or until is None:
             return []
-        cuts, out = self.manual_cuts(), {}
-        for sess in self.segments["sessions"].values():
+        cuts, own, out = self.manual_cuts(), self.own_cuts(), {}
+        for sid, sess in self.segments["sessions"].items():
             for start, seg in sess.items():
                 if not seg.get("item"):
                     continue
-                secs = sum(max(0.0, min(hi, until) - max(lo, since)) for lo, hi in self.session_pieces(float(start), seg["end"], cuts))
+                secs = sum(max(0.0, min(hi, until) - max(lo, since)) for lo, hi in self.stretch_pieces(sid, start, seg, cuts, own, ("item", seg["item"])))
                 if secs > 0:
                     k = (seg["item"], bool(seg.get("counted")))
                     out[k] = out.get(k, 0.0) + secs
