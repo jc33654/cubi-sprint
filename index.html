@@ -594,7 +594,7 @@ function progressRow(t) {
 }
 function jiraAheadTag(t) {
   if (!t.jiraAhead) return "";
-  return `<button class="outside-tag" data-jira-ahead="${esc(t.key)}" data-ahead="${t.jiraAhead}" title="Jira 上的實際時數比這裡記的總投入（含之前的 sprint）多 ${t.jiraAhead} 小時，可能是在 Jira 手動填的。點一下補記：時數先填好差額，開始時間請自己選（跟 session 重疊的部分會扣掉，實際加上的可能比較少）">Jira 多 ${t.jiraAhead}h</button>`;
+  return `<button class="outside-tag" data-jira-ahead="${esc(t.key)}" data-ahead="${t.jiraAhead}" title="Jira 上的實際時數比這裡記的總投入（含之前的 sprint）多 ${t.jiraAhead} 小時，可能是在 Jira 手動填的。點一下補記：時數先填好差額，開始時間請自己選（跟這張單自己的 session 重疊的部分只算一次，實際加上的可能比較少）">Jira 多 ${t.jiraAhead}h</button>`;
 }
 
 function sessionCard() {
@@ -830,11 +830,11 @@ function timeFormRow(key) {
 // row (`at` "item:" + its name), or 新工作項目 (`at` "item:", the name typed in it). A work item's
 // record needs a start; whether it counts is the item's. For a ticket how long is enough (it ended
 // just now, the usual kind, on the calendar); the rest is 進階.
-const OVER_SESSION = "同一段時間有 session 在跑的話，以這筆為準：那個 session 綁的單或工作項目會扣掉重疊的時間";
+const OVER_SESSION = "同一段時間這張單（或這個工作項目）自己的 session 在跑的話，以這筆為準，重疊的時間只算一次；別張單、別的工作項目的 session 不受影響";
 function timeForm(at) {
   const p = pendingTime;
   const over = `<span class="cubi-muted over-note">${ic("info", 13)} ${OVER_SESSION}</span>`
-    + `<span class="over-note" id="t-overlap" style="color:var(--cubi-warning)">${esc(overlapSaid(p.overlaps))}</span>`;
+    + `<span class="cubi-muted over-note" id="t-overlap">${esc(overlapSaid(p.overlaps))}</span>`;
   const kinds = `<select id="t-kind">${["開發", "會議", "討論", "其他"].map(k => `<option ${k === p.kind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
   const cal = `<label class="grp"><input id="t-cal" type="checkbox" ${p.calendar ? "checked" : ""}> 寫進行事曆${NO_CALENDAR ? "（要用 Cubi 開才會寫）" : ""}</label>`;
   const buttons = `<span class="grp actions"><button class="cubi-btn primary" id="t-save">加</button><button class="cubi-btn" id="t-cancel">取消</button></span>`;
@@ -862,8 +862,7 @@ function timeForm(at) {
 // Asked 0.3 s after the hours or the start last changed; a reply older than the last asked is dropped.
 let previewAsked = 0, previewTimer = null;
 function overlapSaid(list) {
-  return (list || []).map(o => o.label === "沒有綁單" ? `這段與沒有綁單的 session 重疊 ${o.minutes} 分鐘，那段 session 會少掉這些時間`
-    : `這段與 ${o.label} 的 session 重疊 ${o.minutes} 分鐘，會從 ${o.label} 扣掉`).join("；");
+  return (list || []).map(o => `這段有 ${o.minutes} 分鐘 ${o.label} 的 session 已經記了，只算一次`).join("；");
 }
 function previewOverlap() {
   clearTimeout(previewTimer);
@@ -1522,7 +1521,7 @@ function renderSettings() {
       ${field("reviewEventMinutes", "review 事件長度（分）", "5 到 480 分鐘", "number")}
     </div>
     <div class="cubi-section-title">執行狀態</div><div class="cubi-form">
-      <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-progressStates">狀態清單 ${tip("工單列 Jira 狀態下面的小標籤可以選的狀態，一行一個，最多 12 個、每個 20 字內。只存在這台電腦，不寫進 Jira。拿掉的狀態，已經標了的單照樣顯示成虛線框，直到換掉或清掉")}</label><textarea id="c-progressStates" rows="5" placeholder="一行一個，可留空">${esc((c.progressStates || []).join("\n"))}</textarea></div>
+      <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-progressStates">狀態清單 ${tip("工單列 Jira 狀態旁邊（放不下時換到下一行）的小標籤可以選的狀態，一行一個，最多 12 個、每個 20 字內。只存在這台電腦，不寫進 Jira。拿掉的狀態，已經標了的單照樣顯示成虛線框，直到換掉或清掉")}</label><textarea id="c-progressStates" rows="5" placeholder="一行一個，可留空">${esc((c.progressStates || []).join("\n"))}</textarea></div>
     </div>
     <div class="cubi-section-title">回顧</div><div class="cubi-form">
       ${field("reviewDir", "Markdown 資料夾", "匯出 <資料夾>/<標籤>.md；整理用的資料檔也在這")}
