@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/jc33654/cubi-sprint/main/scripts/in
 - 各版的變化見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 - 指定版本：`SPRINT_VERSION=v0.1.0`；用自己打包的 zip：`SPRINT_LOCAL_ZIP=dist/sprint.zip`（旁邊要有 `sprint.zip.sha256`）。
 - 也可以從 Cubi 安裝（需 Cubi 0.4.0 以上，套件 v0.2.0 起）：Cubi 的設定 › 插件 ›「從 Cubi 安裝」，按「檢查更新」，再按 Sprint 那一列的安裝。Cubi 下載的是同一個 Release 的 `sprint.zip`，驗過套件作者的簽章檔（`sprint.zip.sig`）才裝。第一次裝的話，裝好之後套件是關的，要先到 Cubi 設定頁「插件」把 Sprint 那張卡片的開關打開，選單列才有 Sprint 面板；原本就裝著的，換好後照原本的開關。**這樣裝只會放上表的第一樣（套件本身）**，不會放 `sprint-handback` 與 `Sprint.app`；要用瀏覽器版，請用上面的指令裝。新的 Release 剛發、簽章檔還沒加上去的那段時間，Cubi 會顯示「下載失敗：GitHub 回應 404…」，這時也用上面的指令裝。細節見 Cubi 的 [docs/plugins/install.md](https://github.com/jc33654/cubi/blob/main/docs/plugins/install.md)。
-- 有 Cubi：需要 Cubi 0.3.0 以上（更早的 Cubi 沒有實測過）。裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。只用瀏覽器版就不用裝 Cubi。
+- 有 Cubi：需要 Cubi 0.3.0 以上（更早的 Cubi 沒有實測過）。Cubi 0.3.0 上驗過的是套件載入、面板畫得出來，與「執行」按下後準備要交給 Claude 的內容（用 0.3.0 的原始碼編出來的執行檔離線驗的，不是在裝好的 Cubi 0.3.0 上）；接下來跳確認框、開終端機的那一步在 0.3.0 上沒有實際跑過。裝完到 Cubi 設定頁「插件 → 重新載入」，從選單列打開 Sprint 面板。只用瀏覽器版就不用裝 Cubi。
 - 沒有 Cubi：打開「應用程式」裡的 Sprint（在家目錄的「應用程式」資料夾，Spotlight 搜「Sprint」也找得到）。Dock 上出現 Sprint 圖示、瀏覽器開出面板；點 Dock 上的圖示會在新分頁再開一次面板，舊的分頁會自己關掉；瀏覽器不讓它關的話，舊分頁會寫「已在新分頁開啟，可以關掉這一頁」，停止更新、也不再動資料。要停止就在 Dock 上的 Sprint 圖示按右鍵 → 結束，面板分頁幾秒內會自己關掉；瀏覽器不讓它關的話，分頁會寫「Sprint 已結束，可以關掉這一頁」，不再動資料。Sprint 沒有自己的視窗，按 ⌘Q 結束的是當時在最前面的瀏覽器，不是 Sprint。
 - 第一次跑 `/usr/bin/python3` 時，沒裝過 Xcode 命令列工具的 Mac 會先請你安裝，裝完再打開一次。
 - 不用 Sprint app 也行：在終端機執行 `/usr/bin/python3 "$HOME/Library/Application Support/cubi/plugins/sprint/serve.py"`，關掉視窗或按 Ctrl-C 就停止，面板分頁一樣幾秒內自己關掉。同一份資料同時只能開一個（Sprint app 或終端機）。
