@@ -177,6 +177,15 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(code, 0, text)
         return json.loads(text)
 
+    def test_a_new_sprint_keeps_the_goal_it_is_made_with(self):
+        made = self.answer("sprint.new", {"label": "Sprint8", "start": "2026-11-16", "end": "2026-11-27", "goal": "登入改版上線"})
+        self.assertEqual((made["current"], made["sprint"]["goal"]), ("Sprint8", "登入改版上線"))
+        self.assertEqual(self.answer("sprint.new", {"label": "Sprint9", "start": "2026-11-30", "end": "2026-12-11"})["sprint"]["goal"], "")
+        # Made ahead of its first day, the panel stays where it is: the goal is the new sprint's, not this one's.
+        ahead = self.answer("sprint.new", {"label": "Sprint10", "start": "2099-01-05", "end": "2099-01-16", "goal": "下一期的目標"})
+        self.assertEqual((ahead["current"], ahead["sprint"]["goal"]), ("Sprint9", ""))
+        self.assertEqual(json.loads(self.files()["sprints.json"])["sprints"]["Sprint10"]["goal"], "下一期的目標")
+
     def test_a_field_of_the_wrong_kind_is_refused_in_words_never_a_traceback(self):
         wrong = (0, 1.5, True, "x", [], {}, ["a"], {"a": 1}, None)
         for action, (payload, _, _) in CASES.items():

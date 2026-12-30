@@ -19,6 +19,14 @@
   /* Fixed columns: the summary takes what is left (cut with …), so the table never runs past its card. */
   .scroll-x { overflow-x: auto; }
   table.fixed .remain { min-width: 0; }
+  /* The sprint's goal under the title: a field that reads as text until it is pointed at or typed in. */
+  .goal-line { display: flex; align-items: center; gap: 8px; margin: -8px 0 16px; }
+  .goal-line[hidden] { display: none; }
+  .goal-line label { flex: none; font-size: 12px; color: var(--cubi-ink3); }
+  #goal { flex: 0 1 560px; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; color: var(--cubi-ink2); text-overflow: ellipsis; }
+  #goal:hover { border-color: var(--cubi-line); }
+  #goal:focus { border-color: var(--cubi-accent); background: var(--cubi-card); color: var(--cubi-ink); outline: none; }
+  #goal-acts:not([hidden]) { display: inline-flex; gap: 6px; flex: none; }
   /* The status pill is the button that changes the Jira status; its menu takes the cell's place, as wide as its longest choice. */
   .st-btn { border: 0; font-family: inherit; cursor: pointer; }
   .st-btn > svg { opacity: .7; margin-left: 3px; }
@@ -424,6 +432,7 @@ function header(title) {
       <div class="cubi-field"><label>名稱</label><input id="new-name" placeholder="Sprint 7"></div>
       <div class="cubi-field"><label>開始</label><input id="new-start" type="date" value="${esc(pre.start || "")}"></div>
       <div class="cubi-field"><label>結束</label><input id="new-end" type="date" value="${esc(pre.end || "")}"></div>
+      <div class="cubi-field" style="grid-column: span 2"><label>目標</label><input id="new-goal" placeholder="這一期的目標，可以之後再寫" autocomplete="off"></div>
       <div class="cubi-field" style="align-self:end"><div class="cubi-row"><button class="cubi-btn primary" id="new-save">建立</button><button class="cubi-btn" id="new-cancel">取消</button></div></div></div>
       <div class="cubi-muted" style="margin-top:10px">新的一期在 Jira 工單貼上這個標籤並「同步 Jira」之前是空的。開始日還沒到的話，面板會停在目前這期，到開始日自動切過去。${pre.start ? "日期是照兩週一期預填的，可以改。" : ""}</div></div>` : ""}`;
 }
@@ -436,13 +445,13 @@ function bindHeader(el) {
   });
   // The form opens empty, or filled in with a proposal: the first sprint's dates (counted from the
   // anchor), or the sprint after the current one. Nothing is stored until 建立.
-  const openForm = pre => { for (const id of ["#new-label", "#new-name", "#new-start", "#new-end"]) drafts.delete(id); pendingSprint = pre; render(); };
+  const openForm = pre => { for (const id of ["#new-label", "#new-name", "#new-start", "#new-end", "#new-goal"]) drafts.delete(id); pendingSprint = pre; render(); };
   $("#new-btn", el)?.addEventListener("click", () => openForm(pendingSprint ? false : (!state.sprint && state.period) || {}));
   $("#next-btn", el)?.addEventListener("click", () => openForm({ ...state.nextSprint }));
   $("#new-save", el)?.addEventListener("click", async () => {
     const pre = pendingSprint;
     pendingSprint = false;
-    if (!await refresh("sprint.new", { label: $("#new-label").value.trim(), name: $("#new-name").value, start: $("#new-start").value, end: $("#new-end").value }, el.querySelectorAll("[id^=new-]"))) { pendingSprint = pre; render(); }
+    if (!await refresh("sprint.new", { label: $("#new-label").value.trim(), name: $("#new-name").value, start: $("#new-start").value, end: $("#new-end").value, goal: $("#new-goal").value.trim() }, el.querySelectorAll("[id^=new-]"))) { pendingSprint = pre; render(); }
   });
   $("#new-cancel", el)?.addEventListener("click", () => { pendingSprint = false; render(); });
   $("#sp-sync", el)?.addEventListener("click", () => refresh("sprint.sync"));
@@ -454,7 +463,7 @@ function prevSprint() { const h = state.history; const i = h.findIndex(x => x.la
 
 function renderOverview() {
   const el = $("#tab-overview"), s = state.sprint;
-  let html = header(s ? (s.name || s.label) : "Sprint");
+  let html = header(s ? (s.name || s.label) : "Sprint") + (s ? goalLine(s) : "");
   // Each is on screen from here on: tell the plugin, so it is not said again in a later panel.
   for (const h of state.hints || []) if (!shownHints.some(x => x.id === h.id)) {
     shownHints.push(h);
@@ -631,6 +640,13 @@ function bindingsCard() {
         <button class="cubi-btn icon" data-unbind-sid="${esc(b.sid)}" data-unbind-key="${esc(k)}" title="從這個 session 解除 ${esc(k)}">${ic("x", 12)}</button></span>`).join("")}</td></tr>`).join("")}</tbody></table></details>`;
 }
 
+// The goal, edited where it is read. Nothing is saved until 勾 is pressed: the two buttons are there
+// only while the field holds something other than what is saved, so they also say "not saved yet";
+// × puts back what is saved. The goal alone is sent. Typed and not saved, it is a draft like any
+// field's and outlives a redraw; after a save that failed the buttons are still there to press again.
+// While the new sprint's form is open the line is hidden, not gone (the form has that sprint's own
+// 目標, and two on screen would be mistaken for each other): what was typed here is back when it closes.
+const goalLine = s => `<div class="goal-line"${pendingSprint ? " hidden" : ""}><label for="goal">目標</label><input id="goal" value="${esc(s.goal || "")}" placeholder="點這裡寫這一期的目標" autocomplete="off" title="這一期的目標。改了要按旁邊的勾才會存"><span id="goal-acts"${(drafts.get("#goal")?.value ?? s.goal ?? "").trim() === (s.goal || "").trim() ? " hidden" : ""}>${iconBtn(ic("check", 14), "存這一期的目標", 'id="goal-save"', " primary")}${iconBtn(ic("x", 14), "不改了，換回已存的", 'id="goal-cancel"')}</span></div>`;
 function sprintInfoCard(s) {
   const p = !s.start && !s.end && state.period;   // dates counted from the anchor: shown, stored only by 儲存
   return `<details class="cubi-card" id="sprint-info"${p ? " open" : ""}><summary class="cubi-card-title" style="cursor:pointer">Sprint 資訊</summary>
@@ -638,7 +654,6 @@ function sprintInfoCard(s) {
       <div class="cubi-field"><label>名稱</label><input id="sp-name" value="${esc(s.name || "")}"></div>
       <div class="cubi-field"><label>開始</label><input id="sp-start" type="date" value="${esc(s.start || (p && p.start) || "")}"></div>
       <div class="cubi-field"><label>結束</label><input id="sp-end" type="date" value="${esc(s.end || (p && p.end) || "")}"></div>
-      <div class="cubi-field" style="grid-column: span 2"><label>目標</label><input id="sp-goal" value="${esc(s.goal || "")}"></div>
       <div class="cubi-field" style="align-self:end"><div class="cubi-row"><button class="cubi-btn primary" id="sp-save">儲存</button>
         <button class="cubi-btn" id="sp-resync" title="sprint 變成跟 Jira 查詢結果一模一樣，拿掉不在結果裡的單">重抓並清掉</button></div></div></div></details>`;
 }
@@ -1023,7 +1038,11 @@ function bindOverview(el) {
   el.querySelectorAll("[data-hint]").forEach(b => b.addEventListener("click", () => { shownHints.splice(shownHints.findIndex(h => h.id === b.dataset.hint), 1); render(); }));
   $("#review-go", el)?.addEventListener("click", startBrief);
   $("#review-resend", el)?.addEventListener("click", () => refresh("review.resend"));
-  $("#sp-save", el)?.addEventListener("click", () => refresh("sprint.update", { name: $("#sp-name").value, start: $("#sp-start").value, end: $("#sp-end").value, goal: $("#sp-goal").value }, el.querySelectorAll("[id^=sp-]")));
+  $("#sp-save", el)?.addEventListener("click", () => refresh("sprint.update", { name: $("#sp-name").value, start: $("#sp-start").value, end: $("#sp-end").value }, el.querySelectorAll("[id^=sp-]")));
+  const goal = $("#goal", el);
+  goal?.addEventListener("input", () => { $("#goal-acts", el).hidden = goal.value.trim() === (state.sprint.goal || "").trim(); });
+  $("#goal-save", el)?.addEventListener("click", () => refresh("sprint.update", { goal: goal.value.trim() }, [goal]));
+  $("#goal-cancel", el)?.addEventListener("click", () => { drafts.delete("#goal"); render(); });
   $("#sp-resync", el)?.addEventListener("click", () => refresh("sprint.sync", { replace: true }));
   $("#t-save", el)?.addEventListener("click", async () => {
     const startField = $("#t-start");
