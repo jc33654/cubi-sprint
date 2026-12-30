@@ -118,6 +118,7 @@
   [data-time-form] input:not([type=checkbox]), [data-time-form] select, [data-time-form] .cubi-btn { height: 32px; box-sizing: border-box; font-size: 13px; line-height: 1; }
   [data-time-form] input:not([type=checkbox]), [data-time-form] select { padding: 0 8px; }
   [data-time-form] .cubi-btn { padding: 0 12px; justify-content: center; min-width: 56px; }
+  [data-time-form] .cubi-btn.icon { height: auto; padding: 5px; min-width: 0; }   /* the size they are everywhere else */
   [data-time-form] .grp { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; height: 32px; }
   [data-time-form] .grp input[type=checkbox] { margin: 0; }
   [data-time-form] .grp.actions { margin-left: auto; }
@@ -433,7 +434,7 @@ function header(title) {
       <div class="cubi-field"><label>開始</label><input id="new-start" type="date" value="${esc(pre.start || "")}"></div>
       <div class="cubi-field"><label>結束</label><input id="new-end" type="date" value="${esc(pre.end || "")}"></div>
       <div class="cubi-field" style="grid-column: span 2"><label>目標</label><input id="new-goal" placeholder="這一期的目標，可以之後再寫" autocomplete="off"></div>
-      <div class="cubi-field" style="align-self:end"><div class="cubi-row"><button class="cubi-btn primary" id="new-save">建立</button><button class="cubi-btn" id="new-cancel">取消</button></div></div></div>
+      <div class="cubi-field" style="align-self:end"><div class="cubi-row">${iconBtn(ic("check", 14), "建立", 'id="new-save"', " primary")}${iconBtn(ic("x", 14), "取消", 'id="new-cancel"')}</div></div></div>
       <div class="cubi-muted" style="margin-top:10px">新的一期在 Jira 工單貼上這個標籤並「同步 Jira」之前是空的。開始日還沒到的話，面板會停在目前這期，到開始日自動切過去。${pre.start ? "日期是照兩週一期預填的，可以改。" : ""}</div></div>` : ""}`;
 }
 
@@ -496,7 +497,7 @@ function renderOverview() {
     </div>
     <div class="cubi-card" style="margin-top:16px"><div class="cubi-card-head"><h2 class="cubi-card-title">工單</h2><span class="cubi-muted">${m.tickets} 張</span><span class="cubi-spacer"></span>
       <button class="cubi-btn small ${aiPicking ? "on" : ""}" id="ai-multi" title="勾幾張單一起開 AI 估點（一次最多 ${AI_MAX} 張，每張都會跳一次確認）">${ic("sparkles", 13)}多張 AI 估點</button>
-      <input id="add-key" placeholder="加單號" size="12"><button class="cubi-btn small" id="add-btn">${ic("plus", 13)}加</button></div>
+      <input id="add-key" placeholder="加單號" size="12">${iconBtn(ic("plus", 14), "加這張單", 'id="add-btn"')}</div>
     ${aiPicking ? aiPickBar() : ""}
     ${reassignBar(s.reassigned || [])}
     <div class="scroll-x"><table class="cubi-table fixed tickets${compactTickets ? " compact" : ""}" style="min-width:${compactTickets ? 440 + stW : 720}px">
@@ -654,7 +655,7 @@ function sprintInfoCard(s) {
       <div class="cubi-field"><label>名稱</label><input id="sp-name" value="${esc(s.name || "")}"></div>
       <div class="cubi-field"><label>開始</label><input id="sp-start" type="date" value="${esc(s.start || (p && p.start) || "")}"></div>
       <div class="cubi-field"><label>結束</label><input id="sp-end" type="date" value="${esc(s.end || (p && p.end) || "")}"></div>
-      <div class="cubi-field" style="align-self:end"><div class="cubi-row"><button class="cubi-btn primary" id="sp-save">儲存</button>
+      <div class="cubi-field" style="align-self:end"><div class="cubi-row">${iconBtn(ic("check", 14), "儲存", 'id="sp-save"', " primary")}
         <button class="cubi-btn" id="sp-resync" title="sprint 變成跟 Jira 查詢結果一模一樣，拿掉不在結果裡的單">重抓並清掉</button></div></div></div></details>`;
 }
 
@@ -699,8 +700,8 @@ function outsideList(key) {
 }
 // ✕ for a stretch under a ticket: a shared one (split over tickets) goes whole, so it asks first.
 function removeButton(x, key, shared) {
-  return shared ? `<button class="cubi-btn icon" data-remove-shared="${esc(`${key}:${x.id}`)}" title="刪除整段：這段分給了好幾張單，每張單的時數都會一起少（會先問你）">${ic("x", 14)}</button>`
-    : `<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除這筆">${ic("x", 14)}</button>`;
+  return shared ? `<button class="cubi-btn icon" data-remove-shared="${esc(`${key}:${x.id}`)}" title="刪除整段：這段分給了好幾張單，每張單的時數都會一起少（會先問你）">${TRASH}</button>`
+    : `<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除這筆">${TRASH}</button>`;
 }
 function removeConfirm(x, key, columns) {
   if (confirmDelete !== `${key}:${x.id}`) return "";
@@ -726,7 +727,7 @@ function otherCard(s, hpp) {
   const rows = s.other.map(x => `<tr><td>${new Date(x.start * 1000).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" })}</td><td class="num">${fmtH(x.end - x.start)}${asPts(x.end - x.start, hpp)}</td>
       <td class="clip" title="${esc(otherWhat(x))}"${x.item ? "" : ` style="white-space:normal"`}>${x.item ? "" : UNSORTED}<span class="cubi-pill">${esc(x.kind)}</span> ${esc(otherWhat(x))}</td>
       <td>${x.counted ? "" : `<span class="cubi-pill" title="不算進投入">不計入</span>`}${x.calendar ? ic("clock", 13) : ""}</td>
-      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap">${editButton(x, "other")}<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除">${ic("x", 14)}</button></span></td></tr>${editRow(x, 5, "other")}`).join("")
+      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap">${editButton(x, "other")}<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除">${TRASH}</button></span></td></tr>${editRow(x, 5, "other")}`).join("")
     + (s.itemWork || []).map(x => `<tr><td class="cubi-muted">本期自動記的</td><td class="num">${fmtH(x.seconds)}${asPts(x.seconds, hpp)}</td>
       <td class="clip" title="綁了工作項目「${esc(x.item)}」的 session 自己記的時間（扣掉補記與計時重疊的部分）"><span class="cubi-pill">自動</span> ${esc(x.item)}</td>
       <td>${x.counted ? "" : `<span class="cubi-pill" title="這個工作項目設成不算進投入（在下方「工作項目」改）">不計入</span>`}</td><td></td></tr>`).join("");
@@ -750,7 +751,7 @@ function itemsList(hpp) {
     <table class="cubi-table tight" style="margin-top:6px"><tbody>${items.map(it => `<tr><td class="clip" title="${esc(it.name)}">${esc(it.name)}</td>
       <td class="cubi-muted">${it.sessions ? `${it.sessions} 個 session 綁著` : "沒有 session 綁著"}</td><td class="num">本期 ${fmtH(it.seconds)}${asPts(it.seconds, hpp)}</td>
       <td class="num"><label class="cubi-row" style="justify-content:flex-end;gap:6px"><input type="checkbox" data-item-counted="${esc(it.name)}" ${it.counted ? "checked" : ""}> 算進 sprint 投入</label><div class="cubi-muted" style="font-size:11px">套用到 ${esc(state.nowSprint || state.current || "目前這一期")} 全部；之前各期不變</div></td>
-      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="cubi-btn icon" data-time="item:${esc(it.name)}" title="補記時間到「${esc(it.name)}」（會議、討論…）">${ic("plus", 15)}</button><button class="cubi-btn icon" data-item-rename="${esc(it.name)}" title="改名（改成已有的名字就併在一起）" aria-label="改名">${PENCIL}</button><button class="cubi-btn icon" data-item-delete="${esc(it.name)}" title="刪除這個工作項目（會先說會一起刪掉什麼）" aria-label="刪除">${ic("x", 14)}</button></span></td></tr>${pendingTime && pendingTime.item === it.name
+      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap"><button class="cubi-btn icon" data-time="item:${esc(it.name)}" title="補記時間到「${esc(it.name)}」（會議、討論…）">${ic("plus", 15)}</button><button class="cubi-btn icon" data-item-rename="${esc(it.name)}" title="改名（改成已有的名字就併在一起）" aria-label="改名">${PENCIL}</button><button class="cubi-btn icon" data-item-delete="${esc(it.name)}" title="刪除這個工作項目（會先說會一起刪掉什麼）" aria-label="刪除">${TRASH}</button></span></td></tr>${pendingTime && pendingTime.item === it.name
         ? `<tr><td colspan="5" style="white-space:normal;overflow:visible">${timeForm(pendingTime.key)}</td></tr>` : ""}${itemEdit && itemEdit.name === it.name ? `<tr><td colspan="5" style="white-space:normal;overflow:visible">${itemEditRow(itemEdit)}</td></tr>` : ""}`).join("")}</tbody></table>`;
 }
 // Renaming or deleting a work item: the row under it asks first; what cannot be undone (deleting,
@@ -776,7 +777,7 @@ function itemEditRow(e) {
     return box(esc(`「${s.name}」會併進已有的「${s.to}」，之後分不開：${[s.records ? `它底下 ${s.records} 筆補記` : "", s.sessions ? `${s.sessions} 個 session 的綁定` : "", s.autoSeconds > 0 ? "session 自動記到它的時間" : ""].filter(Boolean).join("、")}都搬過去${s.sprint ? `；${s.sprint} 裡併進來的時間改用「${s.to}」的設定（${s.counted ? "算進" : "不算進"}投入），之前各期照舊` : ""}；${hoursChanged(s.changes)}。合併前會先備份資料檔。`),
       `<button class="cubi-btn small primary" id="item-merge-yes">確定合併</button>`);
   }
-  return `<div class="cubi-row"><input id="item-rename-to" maxlength="24" size="16" value="${esc(e.name)}" aria-label="新名字"><button class="cubi-btn small primary" id="item-rename-go">改名</button><button class="cubi-btn small" id="item-edit-cancel">取消</button>
+  return `<div class="cubi-row"><input id="item-rename-to" maxlength="24" size="16" value="${esc(e.name)}" aria-label="新名字">${iconBtn(ic("check", 14), "改名", 'id="item-rename-go"', " primary")}${iconBtn(ic("x", 14), "取消", 'id="item-edit-cancel"')}
     <span class="cubi-muted" style="font-size:11px">改成已有的名字（大小寫不同也算）就併在一起</span></div>`;
 }
 async function renameItem(confirm) {
@@ -795,7 +796,7 @@ function manualCard(s) {
   return `<details class="cubi-card" id="manual-times"${editTime && editTime.where === "card" && s.manual.some(x => x.id === editTime.id) ? " open" : ""}><summary class="cubi-card-title" style="cursor:pointer">手動時段 ${s.manual.length} 筆</summary><table class="cubi-table tight" style="margin-top:8px"><tbody>` +
     s.manual.map(x => `<tr><td>${(Object.keys(x.shares || { [x.key]: 100 })).map(esc).join(" ")}</td><td>${new Date(x.start * 1000).toLocaleString("zh-TW")}</td><td class="num">${fmtH(x.end - x.start)}</td>
       <td><span class="cubi-pill">${esc(x.kind)}</span> ${esc(x.note || x.reason || "")}${x.sprintOf !== s.label ? ` <small class="cubi-muted">不在本期期間（${fallsIn(x)}），不算進本期</small>` : ""}</td><td>${x.calendar ? ic("clock", 13) : ""}</td>
-      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap">${editButton(x, "card")}<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除">${ic("x", 14)}</button></span></td></tr>${editRow(x, 6, "card")}`).join("") + `</tbody></table></details>`;
+      <td class="num"><span class="cubi-row" style="justify-content:flex-end;flex-wrap:nowrap">${editButton(x, "card")}<button class="cubi-btn icon" data-remove-time="${esc(x.id)}" title="刪除">${TRASH}</button></span></td></tr>${editRow(x, 6, "card")}`).join("") + `</tbody></table></details>`;
 }
 
 // The ＋時數 form sits right under its ticket's row and keeps what was typed across re-renders.
@@ -862,7 +863,7 @@ function timeForm(at) {
     + `<span class="cubi-muted over-note" id="t-overlap">${esc(overlapSaid(p.overlaps))}</span>`;
   const kinds = `<select id="t-kind">${["開發", "會議", "討論", "其他"].map(k => `<option ${k === p.kind ? "selected" : ""}>${k}</option>`).join("")}</select>`;
   const cal = `<label class="grp"><input id="t-cal" type="checkbox" ${p.calendar ? "checked" : ""}> 寫進行事曆${NO_CALENDAR ? "（要用 Cubi 開才會寫）" : ""}</label>`;
-  const buttons = `<span class="grp actions"><button class="cubi-btn primary" id="t-save">加</button><button class="cubi-btn" id="t-cancel">取消</button></span>`;
+  const buttons = `<span class="grp actions">${iconBtn(ic("check", 14), "加", 'id="t-save"', " primary")}${iconBtn(ic("x", 14), "取消", 'id="t-cancel"')}</span>`;
   const start = `<span class="grp"><label for="t-start">開始</label><input id="t-start" type="datetime-local" value="${esc(p.start)}"><button class="cubi-btn" id="t-now" title="填回現在往前推所填時數">現在</button></span>`;
   const hours = `<span class="grp"><input id="t-hours" type="number" min="0.02" max="24" step="0.25" value="${esc(p.hours)}" style="width:80px"> 小時</span>`;
   if (p.fresh || p.item) {
@@ -931,7 +932,7 @@ function editRow(x, columns, where) {
     <select id="e-kind" ${off}>${[...new Set([x.kind, "開發", "會議", "討論", "其他"])].map(k => `<option ${k === e.kind ? "selected" : ""}>${esc(k)}</option>`).join("")}</select>
     <input id="e-note" placeholder="${x.key || x.item ? "備註" : "做了什麼（必填）"}" value="${esc(e.note)}" size="18" ${off}>
     ${e.timed ? `<span class="cubi-muted">計時記下的，只能改長度</span>` : ""}
-    <span class="grp actions"><button class="cubi-btn primary" id="e-save">儲存</button><button class="cubi-btn" id="e-cancel">取消</button></span></div></td></tr>`;
+    <span class="grp actions">${iconBtn(ic("check", 14), "儲存", 'id="e-save"', " primary")}${iconBtn(ic("x", 14), "取消", 'id="e-cancel"')}</span></div></td></tr>`;
 }
 function keepEditForm() {
   if (!editTime || !$(`[data-time-form="edit"]`)) return;
@@ -1408,7 +1409,7 @@ function aiPickBar() {
   return `<div class="cubi-row ai-suggest ai-pickbar">${ic("sparkles", 14)}<span class="ai-reason">${room > 0
       ? `勾要一起 AI 估點的單，最多 ${room} 張${room < AI_MAX ? `（另有 ${AI_MAX - room} 張還在等）` : ""}。每張都會跳一次 Cubi 的確認，取消一張就停在那裡。`
       : `已經有 ${AI_MAX} 張在等 AI 估點，等它們回來或按「不等了」再開新的。`}</span><span class="cubi-spacer"></span>
-    <button class="cubi-btn small primary" id="ai-pick-go" ${aiPicked.size ? "" : "disabled"}>開始估（${aiPicked.size} 張）</button><button class="cubi-btn small" id="ai-pick-cancel">取消</button></div>`;
+    <button class="cubi-btn small primary" id="ai-pick-go" ${aiPicked.size ? "" : "disabled"}>開始估（${aiPicked.size} 張）</button>${iconBtn(ic("x", 14), "取消", 'id="ai-pick-cancel"')}</div>`;
 }
 // Several at once: one after another, each with cubi's own confirmation; a cancel or a failure
 // stops the rest, and the last word keeps why it failed.
