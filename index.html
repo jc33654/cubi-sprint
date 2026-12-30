@@ -19,9 +19,11 @@
   /* Fixed columns: the summary takes what is left (cut with …), so the table never runs past its card. */
   .scroll-x { overflow-x: auto; }
   table.fixed .remain { min-width: 0; }
-  /* 換狀態: the menu floats over the row, wider than the action column. */
-  td.actions.choosing { overflow: visible; position: relative; }
-  td.actions.choosing select { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 220px; z-index: 2; }
+  /* The status pill is the button that changes the Jira status; its menu takes the cell's place, as wide as its longest choice. */
+  .st-btn { border: 0; font-family: inherit; cursor: pointer; }
+  .st-btn > svg { opacity: .7; margin-left: 3px; }
+  td.st.choosing { overflow: visible; position: relative; }
+  td.st.choosing select { position: absolute; left: 0; top: 50%; transform: translateY(-50%); min-width: calc(100% - 4px); z-index: 2; }
   table.fixed { table-layout: fixed; }
   table.fixed td { overflow: hidden; white-space: nowrap; }
   table.fixed td.clip { max-width: none; text-overflow: ellipsis; }
@@ -284,9 +286,9 @@ let compactTickets = false;
 // summary need (so the switch moves with the status names); below that the compact one. Neither
 // changes the scroller's width, so it does not flip back and forth at the edge. Measured after a
 // redraw (not a CSS container query, which made the page jump: batch 27).
-const SUMMARY_MIN = 160;
+const SUMMARY_MIN = 220;
 const HOURS_COL = 162;   // 投入: the hours with their points, and ＋ (補記) beside them
-function actionsWidth() { return 152 + (state.config.actualPointsField ? 34 : 0); }   // ✨ ▶ ⚑ －, and 寫回 when set: 34px each
+function actionsWidth() { return 118 + (state.config.actualPointsField ? 34 : 0); }   // ✨ ▶ －, and 寫回 when set: 34px each
 function fullFrom() { return 36 + 112 + 68 + 150 + HOURS_COL + actionsWidth() + statusWidth(state.sprint?.tickets || []) + SUMMARY_MIN; }
 // The side menu goes to icons when the full one (282px around the table, 146 with icons) would push
 // the table into its compact layout.
@@ -305,7 +307,7 @@ function fitTickets() {
   // Compact does not scroll sideways on a 700px panel (batch 27): the status column takes what the
   // other columns (340px) and the longest key (at least 100px) leave, down to six characters and …
   const key = Math.max(100, ...[...table.querySelectorAll("tbody .key")].map(k => k.scrollWidth + 20));
-  const st = Math.max(Math.min(compactStatus(), sx.clientWidth - 340 - key), Math.min(compactStatus(), statusText(["一二三四五六…"]) + 8));
+  const st = Math.max(Math.min(compactStatus(), sx.clientWidth - 340 - key), Math.min(compactStatus(), statusText(["一二三四五六…"]) + CARET + 8));
   table.querySelectorAll("col")[3].style.width = `${st}px`;
   table.style.minWidth = `${340 + key + st}px`;
 }
@@ -333,7 +335,9 @@ function textWidth(text, font) {
 }
 const PILL_FONT = "600 11.5px";   // .cubi-pill
 function statusText(names) { return Math.ceil(Math.max(0, ...names.map(n => textWidth(n, PILL_FONT)))) + 18 + 2; }   // pill padding, rounding
-const statusCell = t => statusText([t.notFound ? "Jira 查不到" : t.status || "–"]);
+const CARET = 14;   // the arrow in .st-btn and its margin
+const DOWN = `<svg class="cubi-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+const statusCell = t => t.notFound ? statusText(["Jira 查不到"]) : statusText([t.status || "–"]) + CARET;
 const statusCells = tickets => Math.max(0, ...tickets.map(statusCell));
 function statusWidth(tickets) { return Math.min(160, Math.max(72, statusCells(tickets) + 20)); }
 function compactStatus() { return Math.min(120, Math.max(72, statusCells(state.sprint?.tickets || []) + 8)); }
@@ -497,7 +501,7 @@ function renderOverview() {
       <td class="clip"><span class="key"><span class="cubi-dot ${statusTone(t)}"></span>${link(t.key)}</span>${compactTickets ? sumButton(t, " sum2") + ownerTag(t.owner) + progressUnder(t) : ""}</td>
       <td class="clip sum">${compactTickets ? esc(t.summary) : `<div class="sum-line">${sumButton(t)}</div>` + ownerTag(t.owner) + progressUnder(t)}</td>
       <td class="st" title="${t.notFound ? "這張單在 Jira 被刪除，或你沒有查看權限。這裡是最後一次讀到的資料；不要它就按這列最右邊的 ✕ 移出這一期" : esc(t.status || "")}"><div class="st-line">${t.notFound
-        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<span class="cubi-pill ${statusTone(t)}">${esc(t.status || "–")}</span>`}</div></td>
+        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<button class="cubi-pill st-btn ${statusTone(t)}" data-transition="${esc(t.key)}" title="${esc(t.status || "")}\n點一下換 Jira 狀態（每次點都會先問 Jira 有哪些可以換）">${esc(t.status || "–")}${DOWN}</button>`}</div></td>
       <td class="num"><input class="est" data-est="${esc(t.key)}" value="${esc(t.estimate ?? "")}" inputmode="decimal" autocomplete="off" placeholder="–" ${t.notFound ? "disabled" : ""}
         title="${t.notFound ? "Jira 查不到這張單，不能寫估點" : t.estimateVia ? `這張單在 Jira 沒有估點欄位，估點${t.estimateVia === "comment" ? "記在 Cubi 發的【估點】留言" : "只記在這台電腦"}；改了會先在下面問你` : "估點。改了（按 Enter 或離開這一格）就寫回 Jira；清空代表未估點"}" style="width:52px;text-align:right"></td>
       <td>${t.remaining == null ? `<span class="cubi-muted">未估點</span>` : `<div class="remain"><div class="cubi-bar ${rt}"><i style="width:${used}%"></i></div><span style="color:var(--cubi-${rt || "ink2"})">${t.remaining < 0 ? "超 " + fmtH(-t.remaining) : fmtH(t.remaining)}</span></div>`}</td>
@@ -505,7 +509,6 @@ function renderOverview() {
       <td class="num actions"><span class="cubi-row acts">
         <button class="cubi-btn icon" data-ai-est="${esc(t.key)}" title="${esc(aiEstimateOff(t) || "AI 估點：開一個 Claude Code 讀這張單與程式碼，給建議點數；你按「採用」才寫進 Jira")}" ${aiEstimateOff(t) ? "disabled" : ""}>${ic("sparkles", 15)}</button>
         <button class="cubi-btn icon" data-jira-run="${esc(t.key)}" title="${esc(`執行 /jira：在設定的資料夾開一個一般的 Claude Code session，第一句是「/jira ${t.key}」。它有你全部的權限（Jira、log、程式碼），用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上別人寫的內容會交給它`)}">${ic("play", 15)}</button>
-        <button class="cubi-btn icon" data-transition="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "換 Jira 狀態"}" ${t.notFound ? "disabled" : ""}>${ic("flag", 15)}</button>
         ${state.config.actualPointsField ? `<button class="cubi-btn icon" data-push="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "這張單所有投入（含之前的 sprint）換算的點數寫回 Jira"}" ${t.notFound ? "disabled" : ""}>${ic("download", 15)}</button>` : ""}
         <button class="cubi-btn icon" data-remove-ticket="${esc(t.key)}" title="移出這一期（會先問你）">${ic("minus", 15)}</button></span></td></tr>`;
     if (confirmRemove === t.key) html += `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">把 ${esc(t.key)} 移出這一期？工時紀錄不會刪；這張單在 Jira 還貼著本期標籤的話，下次同步會再加回來。</span><span class="cubi-spacer"></span>
@@ -1192,9 +1195,9 @@ async function transitionMenu(key, button) {
   sel.onchange = async () => {
     if (!sel.value) return;
     sel.disabled = true;   // one transition per choice, however slow Jira is
-    if (!await refresh("ticket.transition", { key, id: sel.value })) render();   // failed: buttons back
+    if (!await refresh("ticket.transition", { key, id: sel.value })) render();   // failed: the pill back
   };
-  sel.onblur = () => { if (!sel.value) render(); };   // left without choosing: the buttons come back
+  sel.onblur = () => { if (!sel.value) render(); };   // left without choosing: the pill comes back
   const cell = button.closest("td");
   cell.classList.add("choosing");
   cell.replaceChildren(sel);
