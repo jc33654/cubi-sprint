@@ -55,6 +55,9 @@
   .cubi-btn.icon, .cubi-btn.icon > svg { flex: none; }
   /* The tickets table on a narrow panel (fitTickets): the summary under the key, no bars or points, buttons in rows of three. */
   td.actions .acts { justify-content: flex-end; flex-wrap: nowrap; gap: 4px; }
+  /* 投入: the hours and ＋ (補記) on one line; in the compact layout ＋ goes under the hours. */
+  .hrs { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px 6px; }
+  table.tickets.compact .hrs { flex-wrap: wrap; }
   table.tickets.compact td.actions .acts { flex-wrap: wrap; }
   table.tickets.compact .sum { padding: 0; overflow: hidden; font-size: 0; border-left: 0; border-right: 0; }
   table.tickets.compact .sum2 { font-size: 12px; color: var(--cubi-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
@@ -281,8 +284,9 @@ let compactTickets = false;
 // changes the scroller's width, so it does not flip back and forth at the edge. Measured after a
 // redraw (not a CSS container query, which made the page jump: batch 27).
 const SUMMARY_MIN = 160;
-function actionsWidth() { return 186 + (state.config.actualPointsField ? 34 : 0); }   // ＋ ✨ ▶ ⚑ －, and 寫回 when set: 34px each
-function fullFrom() { return 36 + 112 + 68 + 150 + 128 + actionsWidth() + statusWidth(state.sprint?.tickets || []) + SUMMARY_MIN; }
+const HOURS_COL = 162;   // 投入: the hours with their points, and ＋ (補記) beside them
+function actionsWidth() { return 152 + (state.config.actualPointsField ? 34 : 0); }   // ✨ ▶ ⚑ －, and 寫回 when set: 34px each
+function fullFrom() { return 36 + 112 + 68 + 150 + HOURS_COL + actionsWidth() + statusWidth(state.sprint?.tickets || []) + SUMMARY_MIN; }
 // The side menu goes to icons when the full one (282px around the table, 146 with icons) would push
 // the table into its compact layout.
 const NAV_ROOM = 282;
@@ -487,7 +491,7 @@ function renderOverview() {
     ${reassignBar(s.reassigned || [])}
     <div class="scroll-x"><table class="cubi-table fixed tickets${compactTickets ? " compact" : ""}" style="min-width:${compactTickets ? 440 + stW : 720}px">
     <colgroup>${compactTickets ? `<col style="width:28px"><col><col style="width:0"><col style="width:${stW}px"><col style="width:60px"><col style="width:70px"><col style="width:72px"><col style="width:110px">`
-      : `<col style="width:36px"><col style="width:112px"><col><col style="width:${stW}px"><col style="width:68px"><col style="width:150px"><col style="width:128px"><col style="width:${actionsWidth()}px">`}</colgroup>
+      : `<col style="width:36px"><col style="width:112px"><col><col style="width:${stW}px"><col style="width:68px"><col style="width:150px"><col style="width:${HOURS_COL}px"><col style="width:${actionsWidth()}px">`}</colgroup>
     <thead><tr>${sortTh("starred", "★")}${sortTh("key", compactTickets ? "單號／摘要" : "單號")}<th class="sum">摘要</th>${sortTh("status", "狀態")}${sortTh("estimate", "估", "num")}${sortTh("remaining", "剩餘")}${sortTh("seconds", "投入", "num")}<th></th></tr></thead><tbody>`;
   for (const t of sortedTickets(s.tickets)) {
     const rt = remainTone(t), budget = (t.estimate || 0) * hpp * 3600;
@@ -500,9 +504,8 @@ function renderOverview() {
       <td class="num"><input class="est" data-est="${esc(t.key)}" value="${esc(t.estimate ?? "")}" inputmode="decimal" autocomplete="off" placeholder="–" ${t.notFound ? "disabled" : ""}
         title="${t.notFound ? "Jira 查不到這張單，不能寫估點" : t.estimateVia ? `這張單在 Jira 沒有估點欄位，估點${t.estimateVia === "comment" ? "記在 Cubi 發的【估點】留言" : "只記在這台電腦"}；改了會先在下面問你` : "估點。改了（按 Enter 或離開這一格）就寫回 Jira；清空代表未估點"}" style="width:52px;text-align:right"></td>
       <td>${t.remaining == null ? `<span class="cubi-muted">未估點</span>` : `<div class="remain"><div class="cubi-bar ${rt}"><i style="width:${used}%"></i></div><span style="color:var(--cubi-${rt || "ink2"})">${t.remaining < 0 ? "超 " + fmtH(-t.remaining) : fmtH(t.remaining)}</span></div>`}</td>
-      <td class="num">${hoursButton(t.key, t.seconds, hpp)}${jiraAheadTag(t)}${outsideOf(t.key).length ? `<button class="outside-tag ${openHours.has(t.key) ? "on" : ""}" data-hours="${esc(t.key)}" title="這張單有記在本期日期以外的時段；點一下在下面展開，可以改或刪">＋別期 ${outsideOf(t.key).length}</button>` : ""}</td>
+      <td class="num"><span class="hrs">${hoursButton(t.key, t.seconds, hpp)}<button class="cubi-btn icon" data-time="${esc(t.key)}" title="補記時間（會議、討論）">${ic("plus", 15)}</button></span>${jiraAheadTag(t)}${outsideOf(t.key).length ? `<button class="outside-tag ${openHours.has(t.key) ? "on" : ""}" data-hours="${esc(t.key)}" title="這張單有記在本期日期以外的時段；點一下在下面展開，可以改或刪">＋別期 ${outsideOf(t.key).length}</button>` : ""}</td>
       <td class="num actions"><span class="cubi-row acts">
-        <button class="cubi-btn icon" data-time="${esc(t.key)}" title="補記時間（會議、討論）">${ic("plus", 15)}</button>
         <button class="cubi-btn icon" data-ai-est="${esc(t.key)}" title="${esc(aiEstimateOff(t) || "AI 估點：開一個 Claude Code 讀這張單與程式碼，給建議點數；你按「採用」才寫進 Jira")}" ${aiEstimateOff(t) ? "disabled" : ""}>${ic("sparkles", 15)}</button>
         <button class="cubi-btn icon" data-jira-run="${esc(t.key)}" title="${esc(`執行 /jira：在設定的資料夾開一個一般的 Claude Code session，第一句是「/jira ${t.key}」。它有你全部的權限（Jira、log、程式碼），用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上別人寫的內容會交給它`)}">${ic("play", 15)}</button>
         <button class="cubi-btn icon" data-transition="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "換 Jira 狀態"}" ${t.notFound ? "disabled" : ""}>${ic("flag", 15)}</button>
