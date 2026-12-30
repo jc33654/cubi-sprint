@@ -16,6 +16,7 @@
   table.entries { margin-top: 8px; width: auto; }
   table.entries td { white-space: nowrap; overflow: visible; padding: 4px 14px 4px 0; border: 0; font-size: 12px; }
   table.entries td.note { white-space: normal; }
+  .cubi-inline table.entries .cubi-pill { background: var(--cubi-card); }   /* on the box's grey the pill's own grey does not show */
   /* Fixed columns: the summary takes what is left (cut with …), so the table never runs past its card. */
   .scroll-x { overflow-x: auto; }
   table.fixed .remain { min-width: 0; }
@@ -526,7 +527,7 @@ function renderOverview() {
     if (pendingProgress === t.key) html += progressRow(t);
     if (t.suggestion || t.suggestPending) html += suggestionRow(t);
     if (t.commentAsk) html += commentRow(t);
-    if (openHours.has(t.key)) html += `<tr><td colspan="8" style="white-space:normal">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</td></tr>`;
+    if (openHours.has(t.key)) html += `<tr><td colspan="8" style="white-space:normal"><div class="cubi-inline">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</div></td></tr>`;
     if (pendingTime && pendingTime.key === t.key) html += timeFormRow(t.key);
   }
   html += `</tbody></table></div></div>` + otherCard(s, hpp) + bindingsCard() + sprintInfoCard(s) + manualCard(s);
