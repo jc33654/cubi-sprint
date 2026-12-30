@@ -1,5 +1,5 @@
 """Demo data for screenshots and trying the panel out: two sprints around today, tickets, hours,
-a work item, an AI suggestion and a review, all made by sprint's own code (tickets go through
+a work item, two 執行狀態, an AI suggestion and a review, all made by sprint's own code (tickets go through
 what a Jira sync uses, the rest through the panel's actions). Every name and text is made up;
 the site is example.atlassian.net. Nothing reaches Jira.
 
@@ -70,6 +70,9 @@ def main(folder):
         if start + timedelta(days=day) <= today:
             act(folder, "time.add", {"key": key, "start": at(day, hour), "minutes": minutes, "kind": kind, "note": note})
     act(folder, "time.add", {"item": "內部工具維護", "newItem": True, "itemCounted": True, "start": at(0, 9), "minutes": 45, "kind": "其他", "note": "整理部署腳本"})
+    # 執行狀態: one with a line, one without; the other tickets have none
+    act(folder, "ticket.progress", {"key": "PROJ-103", "state": "等確認", "note": "版面等設計回覆，先做資料那一半"})
+    act(folder, "ticket.progress", {"key": "PROJ-102", "state": "code review"})
     store = Store(folder)   # as estimate.brief leaves it: a session was asked
     store.ticket("PROJ-105")["suggestion"] = {"pending": True, "asked": datetime.now().timestamp()}
     store.save()

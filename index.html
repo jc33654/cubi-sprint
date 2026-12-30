@@ -81,19 +81,20 @@
   .reassign-bar .who { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; white-space: nowrap; }
   .outside-tag { display: block; margin: 2px 0 0 auto; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--cubi-ink3); cursor: pointer; text-decoration: underline dotted; }
   .outside-tag.on, .outside-tag:hover { color: var(--cubi-accent); }
-  /* 執行狀態 beside Jira's status: the user's own, this computer only. When the cell cannot hold both
-  whole, the tag goes under the pill, each whole; only a name longer than the cell itself ends in ….
-  ＋狀態 floats at the cell's right edge on the row's hover and takes no room. */
-  td.st { position: relative; }
+  /* The summary is a button: a click opens the 執行狀態 card under the row, the whole summary on its first line. */
+  .sum-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .sum-btn { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sum-btn:hover, .sum-btn[aria-expanded=true] { color: var(--cubi-accent); }
+  .sum-btn:focus-visible { outline: 2px solid var(--cubi-accent); outline-offset: 1px; border-radius: 4px; }
+  /* 執行狀態 under the summary: the user's own, this computer only: its tag, then its line. A ticket with
+  none has no such line: the first one is added from the card, a click on the summary. */
+  .progress-under { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; }
   .st-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; min-width: 0; }
   table.fixed .st-line .cubi-pill { flex: 0 1 auto; min-width: 0; }
-  .progress-tag, .progress-add { padding: 1px 7px; border-radius: 999px; font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .progress-tag { flex: 0 1 auto; min-width: 0; max-width: 100%; border: 1px solid var(--cubi-accent); background: none; color: var(--cubi-accent); }
-  .progress-tag.has-note::after { content: " ·"; }
+  .progress-tag { flex: none; max-width: 100%; padding: 1px 7px; border-radius: 999px; font: inherit; font-size: 11px; line-height: 16px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--cubi-accent); background: none; color: var(--cubi-accent); }
   .progress-tag.gone { border-style: dashed; border-color: var(--cubi-ink3); color: var(--cubi-ink3); }
-  .progress-add { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 1px dashed var(--cubi-line); background: var(--cubi-hover); color: var(--cubi-ink3); visibility: hidden; }
-  tr:hover .progress-add, .progress-add:focus-visible { visibility: visible; }
-  .progress-note { font-size: 11.5px; color: var(--cubi-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .progress-note { flex: 0 1 auto; min-width: 0; font-size: 11.5px; color: var(--cubi-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progress-summary { white-space: normal; overflow-wrap: anywhere; }
   .progress-card { display: grid; gap: 6px; }
   .progress-line { flex-wrap: nowrap; gap: 10px; min-height: 26px; }
   .progress-line[data-progress-edit-form] { flex-wrap: wrap; }
@@ -322,21 +323,17 @@ const fitObserver = new ResizeObserver(() => {
   if (to === fittedTo) return;
   fittedTo = to; fitNav(); fitForms(); fitTickets();
 });
-// The status column fits its widest cell: the status pill, and beside it the 執行狀態 tag (with " ·"
-// when it has a line) on a ticket not done: 72–160px, in the compact layout at most 120px (its cell
-// padding is 4px there). Past that the tag goes under the pill; a name still too long ends in … and the
-// title has it all.
+// The status column fits its widest cell, the status pill: 72–160px, in the compact layout at most
+// 120px (its cell padding is 4px there). A name still too long ends in … and the title has it all.
 let measure;
 function textWidth(text, font) {
   measure ||= document.createElement("canvas").getContext("2d");
   measure.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
   return measure.measureText(text).width;
 }
-const PILL_FONT = "600 11.5px", TAG_FONT = "11px";   // .cubi-pill, .progress-tag
+const PILL_FONT = "600 11.5px";   // .cubi-pill
 function statusText(names) { return Math.ceil(Math.max(0, ...names.map(n => textWidth(n, PILL_FONT)))) + 18 + 2; }   // pill padding, rounding
-const tagText = p => p.state + (p.note ? " ·" : "");
-const tagWidth = text => Math.ceil(textWidth(text, TAG_FONT)) + 16 + 2;   // padding and border, rounding
-const statusCell = t => statusText([t.notFound ? "Jira 查不到" : t.status || "–"]) + (t.progress && !t.done ? 4 + tagWidth(tagText(t.progress)) : 0);
+const statusCell = t => statusText([t.notFound ? "Jira 查不到" : t.status || "–"]);
 const statusCells = tickets => Math.max(0, ...tickets.map(statusCell));
 function statusWidth(tickets) { return Math.min(160, Math.max(72, statusCells(tickets) + 20)); }
 function compactStatus() { return Math.min(120, Math.max(72, statusCells(state.sprint?.tickets || []) + 8)); }
@@ -497,10 +494,10 @@ function renderOverview() {
     const rt = remainTone(t), budget = (t.estimate || 0) * hpp * 3600;
     const used = budget ? Math.min(100, Math.max(0, (budget - t.remaining) / budget * 100)) : 0;
     html += `<tr><td>${aiPicking ? aiPickBox(t) : `<button class="star ${t.starred ? "on" : ""}" data-star="${esc(t.key)}" title="${t.starred ? "取消重點" : "標成重點"}">${t.starred ? "★" : "☆"}</button>`}</td>
-      <td class="clip"><span class="key"><span class="cubi-dot ${statusTone(t)}"></span>${link(t.key)}</span>${compactTickets ? `<div class="sum2" title="${esc(t.summary)}">${esc(t.summary)}</div>` : ""}${compactTickets ? ownerTag(t.owner) + progressNote(t) : ""}</td>
-      <td class="clip sum" title="${esc(t.summary)}${t.notes ? "\n" + esc(t.notes) : ""}">${esc(t.summary)}${compactTickets ? "" : ownerTag(t.owner) + progressNote(t)}</td>
+      <td class="clip"><span class="key"><span class="cubi-dot ${statusTone(t)}"></span>${link(t.key)}</span>${compactTickets ? sumButton(t, " sum2") + ownerTag(t.owner) + progressUnder(t) : ""}</td>
+      <td class="clip sum">${compactTickets ? esc(t.summary) : `<div class="sum-line">${sumButton(t)}</div>` + ownerTag(t.owner) + progressUnder(t)}</td>
       <td class="st" title="${t.notFound ? "這張單在 Jira 被刪除，或你沒有查看權限。這裡是最後一次讀到的資料；不要它就按這列最右邊的 ✕ 移出這一期" : esc(t.status || "")}"><div class="st-line">${t.notFound
-        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<span class="cubi-pill ${statusTone(t)}">${esc(t.status || "–")}</span>`}${progressTag(t)}</div></td>
+        ? `<span class="cubi-pill danger">Jira 查不到</span>` : `<span class="cubi-pill ${statusTone(t)}">${esc(t.status || "–")}</span>`}</div></td>
       <td class="num"><input class="est" data-est="${esc(t.key)}" value="${esc(t.estimate ?? "")}" inputmode="decimal" autocomplete="off" placeholder="–" ${t.notFound ? "disabled" : ""}
         title="${t.notFound ? "Jira 查不到這張單，不能寫估點" : t.estimateVia ? `這張單在 Jira 沒有估點欄位，估點${t.estimateVia === "comment" ? "記在 Cubi 發的【估點】留言" : "只記在這台電腦"}；改了會先在下面問你` : "估點。改了（按 Enter 或離開這一格）就寫回 Jira；清空代表未估點"}" style="width:52px;text-align:right"></td>
       <td>${t.remaining == null ? `<span class="cubi-muted">未估點</span>` : `<div class="remain"><div class="cubi-bar ${rt}"><i style="width:${used}%"></i></div><span style="color:var(--cubi-${rt || "ink2"})">${t.remaining < 0 ? "超 " + fmtH(-t.remaining) : fmtH(t.remaining)}</span></div>`}</td>
@@ -539,21 +536,21 @@ function reviewBanner(s) {
 }
 
 // Jira's actual hours (as last read) are 15 minutes or more over every hour worked here.
-// The user's own 執行狀態 beside Jira's status (progress.py), a history kept on this computer: the newest
-// on the row, its name beside the pill and its line under the summary; all of it, and when, on hover.
-// Not on a ticket done in Jira (kept, shown again if it reopens). A state since taken off the settings
-// list stays where it was used, dashed, until changed or cleared.
+// The user's own 執行狀態 (progress.py), a history kept on this computer: the newest on the row, under
+// the summary: its name as a tag, then its line; all of it, and when, on hover. A click on the summary
+// or the tag opens the card with the whole summary and the history. Not on the row of a ticket done in
+// Jira (kept, shown again if it reopens). A state since taken off the settings list stays where it was
+// used, dashed, until changed or cleared.
 const progressGone = p => !(state.config.progressStates || []).includes(p.state);
 const fmtAt = s => { const d = new Date(s * 1000), z = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 const whenOf = e => fmtAt(e.at) + (e.editedAt ? `（${fmtAt(e.editedAt)} 改過）` : "");
-function progressTag(t) {
-  if (t.done) return "";
-  const p = t.progress;
-  if (!p) return `<button class="progress-add" data-progress="${esc(t.key)}" title="標上執行狀態（只存在這台電腦，不寫進 Jira）">＋狀態</button>`;
+const sumButton = (t, cls = "") => `<button class="sum-btn${cls}" data-progress="${esc(t.key)}" aria-expanded="${pendingProgress === t.key}" title="${esc(t.summary)}${t.notes ? "\n" + esc(t.notes) : ""}\n點一下看完整摘要、標執行狀態（只存在這台電腦，不寫進 Jira）">${esc(t.summary) || `<span class="cubi-muted">${t.notFound ? "Jira 查不到這張單" : "（還沒從 Jira 讀到）"}</span>`}</button>`;
+function progressUnder(t) {
+  const p = t.progress, k = esc(t.key);
+  if (t.done || !p) return "";
   const title = [p.note ? `${p.state}：${p.note}` : p.state, progressGone(p) ? `「${p.state}」已經不在設定頁的清單裡；點一下換一個或清掉` : "", `${whenOf(p)} 標的・只存在這台電腦・點一下看歷史、修改`].filter(Boolean).join("\n");
-  return `<button class="progress-tag${progressGone(p) ? " gone" : ""}${p.note ? " has-note" : ""}" data-progress="${esc(t.key)}" title="${esc(title)}">${esc(p.state)}</button>`;
+  return `<div class="progress-under"><button class="progress-tag${progressGone(p) ? " gone" : ""}" data-progress="${k}" title="${esc(title)}">${esc(p.state)}</button>${p.note ? `<span class="progress-note" title="${esc(`${p.state}：${p.note}`)}">${esc(p.note)}</span>` : ""}</div>`;
 }
-const progressNote = t => t.done || !t.progress?.note ? "" : `<div class="progress-note" title="${esc(`${t.progress.state}：${t.progress.note}`)}">${esc(t.progress.note)}</div>`;
 function stateOptions(states, current) {
   const ask = !current ? "選一個狀態" : !states.includes(current) ? `「${current}」已從清單移除，選一個` : "";
   return (ask ? [`<option value="" selected disabled>${esc(ask)}</option>`] : [])
@@ -568,13 +565,19 @@ function progressLine(t, e, i) {
     return `<div class="cubi-row progress-line" ${at} data-progress-edit-form><span class="cubi-muted when">${whenOf(e)}</span>
       <select id="pe-state-${k}-${i}" aria-label="執行狀態">${keep}${states.map(x => `<option value="${esc(x)}" ${x === e.state ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
       <input id="pe-note-${k}-${i}" maxlength="80" size="24" placeholder="說明（選填）" value="${esc(e.note || "")}" aria-label="說明">
-      <button class="cubi-btn small primary" data-progress-edit-save>存</button><button class="cubi-btn small" data-progress-pick-no>取消</button></div>`;
+      ${iconBtn(ic("check", 14), "存", "data-progress-edit-save", " primary")}${iconBtn(ic("x", 14), "取消", "data-progress-pick-no")}</div>`;
   }
   const what = e.state ? `<b class="${progressGone(e) ? "gone" : ""}">${esc(e.state)}</b>${e.note ? `<span class="note" title="${esc(e.note)}">${esc(e.note)}</span>` : ""}` : `<span class="cubi-muted">清掉</span>`;
   return `<div class="cubi-row progress-line" ${at}><span class="cubi-muted when">${whenOf(e)}</span>${what}<span class="cubi-spacer"></span>
-    ${pick ? `<span>刪掉這一筆？</span><button class="cubi-btn small primary" data-progress-remove-yes>刪除</button><button class="cubi-btn small" data-progress-pick-no>取消</button>`
-      : `${e.state ? `<button class="cubi-btn small" data-progress-edit>改</button>` : ""}<button class="cubi-btn small" data-progress-remove>刪</button>`}</div>`;
+    ${pick ? `<span>刪掉這一筆？</span>${iconBtn(TRASH, "刪除", "data-progress-remove-yes", " danger")}${iconBtn(ic("x", 14), "取消", "data-progress-pick-no")}`
+      : `${e.state ? iconBtn(PENCIL, "改這一筆", "data-progress-edit") : ""}${iconBtn(TRASH, "刪這一筆（會先問你）", "data-progress-remove")}`}</div>`;
 }
+// The card's buttons are pictures, each with its name as title and aria-label. Drawn here in the kit's
+// line style (the kit has no bin, no clear, no fold): nothing is loaded from anywhere.
+const TRASH = `<svg class="cubi-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+const CLEAR = `<svg class="cubi-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>`;
+const FOLD = `<svg class="cubi-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`;
+const iconBtn = (icon, label, attr, cls = "") => `<button class="cubi-btn icon${cls}" ${attr} title="${label}" aria-label="${label}">${icon}</button>`;
 // The card under the row: the history, then a form that adds one (the newest's state and line filled in).
 function progressRow(t) {
   const states = state.config.progressStates || [], p = t.progress, k = esc(t.key), log = t.progressLog || [];
@@ -587,13 +590,14 @@ function progressRow(t) {
   }
   const lines = log.map((e, i) => progressLine(t, e, i)).reverse();
   return `<tr class="ai-row"><td></td><td colspan="7"><div class="ai-suggest progress-card" data-progress-card="${k}">
-    <div class="cubi-row"><b>${k} 執行狀態</b><span class="cubi-muted">只存在這台電腦，不寫進 Jira</span><span class="cubi-spacer"></span><button class="cubi-btn small" data-progress-cancel>收起</button></div>
+    <div class="cubi-row"><b>${k} 執行狀態</b><span class="cubi-muted">只存在這台電腦，不寫進 Jira</span><span class="cubi-spacer"></span>${iconBtn(FOLD, "收起", "data-progress-cancel")}</div>
+    <div class="progress-summary">${esc(t.summary)}${t.done ? ` <span class="cubi-muted">（Jira 已完成，列上不顯示執行狀態）</span>` : ""}</div>
     ${lines.join("")}
-    <div class="cubi-row" data-progress-form="${k}"><span>加一筆</span>
+    <div class="cubi-row" data-progress-form="${k}"><span class="cubi-muted" title="加一筆" role="img" aria-label="加一筆">${ic("plus", 14)}</span>
     ${states.length ? `<select id="p-state-${k}" aria-label="執行狀態">${stateOptions(states, p?.state)}</select>
       <input id="p-note-${k}" maxlength="80" size="30" placeholder="說明（選填，會顯示在摘要下面）" value="${esc(p?.note || "")}" aria-label="說明">
-      <button class="cubi-btn small primary" data-progress-save>存</button>` : `<span class="cubi-muted">設定頁的執行狀態清單是空的，先到設定頁加</span>`}
-    ${p ? `<button class="cubi-btn small" data-progress-clear>清掉</button>` : ""}</div></div></td></tr>`;
+      ${iconBtn(ic("check", 14), "存（加一筆）", "data-progress-save", progressPick?.edit ? "" : " primary")}` : `<span class="cubi-muted">設定頁的執行狀態清單是空的，先到設定頁加</span>`}
+    ${p ? iconBtn(CLEAR, "清掉目前的執行狀態（歷史留著）", "data-progress-clear") : ""}</div></div></td></tr>`;
 }
 function jiraAheadTag(t) {
   if (!t.jiraAhead) return "";
@@ -1524,7 +1528,7 @@ function renderSettings() {
       ${field("reviewEventMinutes", "review 事件長度（分）", "5 到 480 分鐘", "number")}
     </div>
     <div class="cubi-section-title">執行狀態</div><div class="cubi-form">
-      <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-progressStates">狀態清單 ${tip("工單列 Jira 狀態旁邊（放不下時換到下一行）的小標籤可以選的狀態，一行一個，最多 12 個、每個 20 字內。只存在這台電腦，不寫進 Jira。拿掉的狀態，已經標了的單照樣顯示成虛線框，直到換掉或清掉")}</label><textarea id="c-progressStates" rows="5" placeholder="一行一個，可留空">${esc((c.progressStates || []).join("\n"))}</textarea></div>
+      <div class="cubi-field" style="grid-column: 1 / -1"><label for="c-progressStates">狀態清單 ${tip("工單列摘要下面的小標籤可以選的狀態，一行一個，最多 12 個、每個 20 字內。只存在這台電腦，不寫進 Jira。拿掉的狀態，已經標了的單照樣顯示成虛線框，直到換掉或清掉")}</label><textarea id="c-progressStates" rows="5" placeholder="一行一個，可留空">${esc((c.progressStates || []).join("\n"))}</textarea></div>
     </div>
     <div class="cubi-section-title">回顧</div><div class="cubi-form">
       ${field("reviewDir", "Markdown 資料夾", "匯出 <資料夾>/<標籤>.md；整理用的資料檔也在這")}
