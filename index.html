@@ -57,7 +57,8 @@
   .lists textarea { min-height: 96px; }
   .timer { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; }
   .timer.long { color: var(--cubi-danger); }
-  table.fixed tr.ai-row td { padding-top: 0; white-space: normal; }
+  table.fixed tr.ai-row > td { padding-top: 0; white-space: normal; overflow: visible; }
+  .cubi-table td > .ai-suggest { border: 1px solid var(--cubi-line); padding: 10px 12px; }
   .ai-suggest { gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--cubi-bg); flex-wrap: wrap; }
   .ai-reason { color: var(--cubi-ink2); flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
   .dir-note { color: var(--cubi-ink3); font-size: 12px; grid-column: 1 / -1; margin: 0; }
@@ -324,7 +325,9 @@ function fitTickets() {
 function fitForms() {
   for (const f of document.querySelectorAll(".scroll-x [data-time-form]")) {
     const w = f.closest(".scroll-x").clientWidth;
-    if (w) f.style.maxWidth = `${w - 24}px`;
+    // Under a ticket's row: as wide as the other boxes there, the visible width less the cell's own padding (the fixed 24 is a few px short of them).
+    const cell = f.parentElement.parentElement.classList.contains("ai-row") && getComputedStyle(f.parentElement);
+    if (w) f.style.maxWidth = `${w - (cell ? parseFloat(cell.paddingLeft) + parseFloat(cell.paddingRight) : 24)}px`;
   }
 }
 // Measured again whenever the panel or the tickets tab changes width (a tab shown again goes from 0),
@@ -522,12 +525,12 @@ function renderOverview() {
         <button class="cubi-btn icon" data-jira-run="${esc(t.key)}" title="${esc(`執行 /jira：在設定的資料夾開一個一般的 Claude Code session，第一句是「/jira ${t.key}」。它有你全部的權限（Jira、log、程式碼），用你 Claude Code 的預設權限模式開，這裡不指定也不改；預設是 auto 時，不在你允許清單的動作由自動檢查決定，不會先問你。這張單在 Jira 上別人寫的內容會交給它`)}">${ic("play", 15)}</button>
         ${state.config.actualPointsField ? `<button class="cubi-btn icon" data-push="${esc(t.key)}" title="${t.notFound ? "Jira 查不到這張單" : "這張單所有投入（含之前的 sprint）換算的點數寫回 Jira"}" ${t.notFound ? "disabled" : ""}>${ic("download", 15)}</button>` : ""}
         <button class="cubi-btn icon" data-remove-ticket="${esc(t.key)}" title="移出這一期（會先問你）">${ic("minus", 15)}</button></span></td></tr>`;
-    if (confirmRemove === t.key) html += `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">把 ${esc(t.key)} 移出這一期？工時紀錄不會刪；這張單在 Jira 還貼著本期標籤的話，下次同步會再加回來。</span><span class="cubi-spacer"></span>
+    if (confirmRemove === t.key) html += `<tr class="ai-row"><td colspan="8"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">把 ${esc(t.key)} 移出這一期？工時紀錄不會刪；這張單在 Jira 還貼著本期標籤的話，下次同步會再加回來。</span><span class="cubi-spacer"></span>
       <button class="cubi-btn small primary" data-remove-yes="${esc(t.key)}">移出</button><button class="cubi-btn small" data-remove-no>取消</button></div></td></tr>`;
     if (pendingProgress === t.key) html += progressRow(t);
     if (t.suggestion || t.suggestPending) html += suggestionRow(t);
     if (t.commentAsk) html += commentRow(t);
-    if (openHours.has(t.key)) html += `<tr><td colspan="8" style="white-space:normal"><div class="cubi-inline">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</div></td></tr>`;
+    if (openHours.has(t.key)) html += `<tr class="ai-row"><td colspan="8"><div class="cubi-inline">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</div></td></tr>`;
     if (pendingTime && pendingTime.key === t.key) html += timeFormRow(t.key);
   }
   html += `</tbody></table></div></div>` + otherCard(s, hpp) + bindingsCard() + sprintInfoCard(s) + manualCard(s);
@@ -603,13 +606,13 @@ function progressRow(t) {
     status("這一筆剛在別的視窗改過或刪掉，已收起；看一下歷史再改", true);
   }
   const lines = log.map((e, i) => progressLine(t, e, i)).reverse();
-  return `<tr class="ai-row"><td></td><td colspan="7"><div class="ai-suggest progress-card" data-progress-card="${k}">
+  return `<tr class="ai-row"><td colspan="8"><div class="ai-suggest progress-card" data-progress-card="${k}">
     <div class="cubi-row"><b>${k} 執行狀態</b><span class="cubi-muted">只存在這台電腦，不寫進 Jira</span><span class="cubi-spacer"></span>${iconBtn(FOLD, "收起", "data-progress-cancel")}</div>
     <div class="progress-summary">${esc(t.summary)}${t.done ? ` <span class="cubi-muted">（Jira 已完成，列上不顯示執行狀態）</span>` : ""}</div>
     ${lines.join("")}
     <div class="cubi-row" data-progress-form="${k}"><span class="cubi-muted" title="加一筆" role="img" aria-label="加一筆">${ic("plus", 14)}</span>
     ${states.length ? `<select id="p-state-${k}" aria-label="執行狀態">${stateOptions(states, p?.state)}</select>
-      <input id="p-note-${k}" maxlength="80" size="30" placeholder="說明（選填，會顯示在摘要下面）" value="${esc(p?.note || "")}" aria-label="說明">
+      <input id="p-note-${k}" maxlength="80" size="30" placeholder="說明（選填，會顯示在摘要下面）" value="${esc(p?.note || "")}" aria-label="說明"><span class="cubi-spacer"></span>
       ${iconBtn(ic("check", 14), "存（加一筆）", "data-progress-save", progressPick?.edit ? "" : " primary")}` : `<span class="cubi-muted">設定頁的執行狀態清單是空的，先到設定頁加</span>`}
     ${p ? iconBtn(CLEAR, "清掉目前的執行狀態（歷史留著）", "data-progress-clear") : ""}</div></div></td></tr>`;
 }
@@ -838,20 +841,20 @@ function suggestionRow(t) {
       <button class="cubi-btn small primary" data-ai-take="${k}" data-points="${esc(g.points)}" ${t.notFound ? "disabled" : ""} title="把 ${esc(pts(g.points))} 點寫進 Jira 的估點（只寫數字，理由不送出）">採用</button>
       <button class="cubi-btn small" data-ai-dismiss="${k}">不要</button><span class="ai-hint">還沒採用前，可以請 Claude 重送一次，新的會蓋掉這筆；採用後想改，請直接改估點，或再按一次 ✨ 重估。</span>`
     : `<span class="cubi-muted">AI 估點中…結果會出現在這裡</span><span class="cubi-spacer"></span><button class="cubi-btn small" data-ai-dismiss="${k}" title="不等了。那個 session 之後寫回來也不會收">不等了</button>`;
-  return `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("sparkles", 14)}${body}</div></td></tr>`;
+  return `<tr class="ai-row"><td colspan="8"><div class="cubi-row ai-suggest">${ic("sparkles", 14)}${body}</div></td></tr>`;
 }
 // No estimate field on the ticket: the exact comment, and nothing goes to Jira until "留言到 Jira".
 function commentRow(t) {
   const a = t.commentAsk, k = esc(t.key), cut = a.text.indexOf("）") + 1;
   const what = a.edit ? (a.changed ? "Jira 上 Cubi 發的估點留言被改過了，按下會整則改成：" : "會把 Cubi 上次發的估點留言改成：")
     : a.lost ? "Cubi 上次發的估點留言在 Jira 上找不到了（可能被刪），會發一則新的：" : "這張單在 Jira 沒有估點欄位，會在單上留言：";
-  return `<tr class="ai-row"><td></td><td colspan="7"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">${what}<b>${esc(a.text.slice(0, cut))}</b>${esc(a.text.slice(cut))}</span><span class="cubi-spacer"></span>
+  return `<tr class="ai-row"><td colspan="8"><div class="cubi-row ai-suggest">${ic("info", 14)}<span class="ai-reason">${what}<b>${esc(a.text.slice(0, cut))}</b>${esc(a.text.slice(cut))}</span><span class="cubi-spacer"></span>
     <button class="cubi-btn small primary" data-cm="jira" data-cm-key="${k}">留言到 Jira</button><button class="cubi-btn small" data-cm="local" data-cm-key="${k}" title="只記在這台電腦，Jira 不動（例如你已經自己留過言）">只記在本機</button><button class="cubi-btn small" data-cm="cancel" data-cm-key="${k}">取消</button>${a.edit ? `<span class="ai-hint">目前留言：${esc(a.old)}</span>` : ""}</div></td></tr>`;
 }
 const estimateSaid = key => state.sprint?.tickets.find(t => t.key === key)?.commentAsk ? "這張單在 Jira 沒有估點欄位：請在那一列底下確認要不要用留言記錄" : "估點已寫回 Jira";
 
 function timeFormRow(key) {
-  return `<tr><td colspan="8" style="white-space:normal;overflow:visible">${timeForm(key)}</td></tr>`;
+  return `<tr class="ai-row"><td colspan="8">${timeForm(key)}</td></tr>`;
 }
 // One 補記時間 form, always under one piece of work: a ticket's row (`at` its key), a work item's
 // row (`at` "item:" + its name), or 新工作項目 (`at` "item:", the name typed in it). A work item's
