@@ -108,6 +108,7 @@
   .progress-note { flex: 0 1 auto; min-width: 0; font-size: 11.5px; color: var(--cubi-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .progress-summary { white-space: normal; overflow-wrap: anywhere; }
   .progress-card { display: grid; gap: 6px; }
+  .hours-head { margin-bottom: 6px; }
   .progress-line { flex-wrap: nowrap; gap: 10px; min-height: 26px; }
   .progress-line[data-progress-edit-form] { flex-wrap: wrap; }
   .progress-line .when { flex: none; font-variant-numeric: tabular-nums; }
@@ -530,7 +531,7 @@ function renderOverview() {
     if (pendingProgress === t.key) html += progressRow(t);
     if (t.suggestion || t.suggestPending) html += suggestionRow(t);
     if (t.commentAsk) html += commentRow(t);
-    if (openHours.has(t.key)) html += `<tr class="ai-row"><td colspan="8"><div class="cubi-inline">${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</div></td></tr>`;
+    if (openHours.has(t.key)) html += `<tr class="ai-row"><td colspan="8"><div class="cubi-inline"><div class="cubi-row hours-head"><b>${esc(t.key)} 工時明細</b><span class="cubi-spacer"></span>${iconBtn(ic("plus", 14), "補記時間（會議、討論）", `data-time="${esc(t.key)}"`)}${iconBtn(FOLD, "收起", `data-hours="${esc(t.key)}"`)}</div>${kindsList(t.kinds, hpp)}${entriesList(t.entries, hpp, t.key)}${outsideList(t.key)}</div></td></tr>`;
     if (pendingTime && pendingTime.key === t.key) html += timeFormRow(t.key);
   }
   html += `</tbody></table></div></div>` + otherCard(s, hpp) + bindingsCard() + sprintInfoCard(s) + manualCard(s);
@@ -805,6 +806,9 @@ function manualCard(s) {
 
 // The ＋時數 form sits right under its ticket's row and keeps what was typed across re-renders.
 // Close the entry being changed or asked about, and forget what was typed into it.
+// Something typed in the open 執行狀態 card and not sent (drafts holds a field only while it differs from what was drawn):
+// the card is not closed for the hours then, a closed card's fields are gone at the next render.
+const cardTyped = el => [...el.querySelectorAll("[data-progress-card] select, [data-progress-card] input")].some(f => drafts.has(fieldSel(f)));
 function dropPick(el) {
   for (const f of el.querySelectorAll("[data-progress-edit-form] select, [data-progress-edit-form] input")) drafts.delete(fieldSel(f));
   progressPick = null;
@@ -1110,7 +1114,7 @@ function bindOverview(el) {
   el.querySelectorAll("[data-share]").forEach(i => i.addEventListener("change", () => refresh("session.shares", { shares: currentShares() }, el.querySelectorAll("[data-share]"))));
   el.querySelectorAll("[data-unbind]").forEach(x => x.addEventListener("click", () => refresh("session.unbind", { key: x.dataset.unbind })));
   el.querySelectorAll("[data-unbind-sid]").forEach(x => x.addEventListener("click", () => refresh("session.unbind", { sid: x.dataset.unbindSid, key: x.dataset.unbindKey })));
-  el.querySelectorAll("[data-hours]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.hours; if (!openHours.delete(k)) openHours.add(k); render(); }));
+  el.querySelectorAll("[data-hours]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.hours; if (!openHours.delete(k)) { openHours.add(k); if (pendingProgress === k && !cardTyped(el)) pendingProgress = null; } render(); }));
   el.querySelectorAll("[data-push]").forEach(b => b.addEventListener("click", () => refresh("points.push", { key: b.dataset.push })));
   el.querySelectorAll("[data-keep]").forEach(b => b.addEventListener("click", async () => { if (await refresh("ticket.keep", { key: b.dataset.keep })) status(`${b.dataset.keep} 留在本期，這一期不再問`); }));
   el.querySelector("#reassign-go")?.addEventListener("click", () => { confirmReassign = true; render(); });
@@ -1124,7 +1128,7 @@ function bindOverview(el) {
     // Failed: the error stays on screen and the question comes back with a live 移出 to try again.
     confirmReassign = true; render(true);
   });
-  el.querySelectorAll("[data-progress]").forEach(b => b.addEventListener("click", () => { pendingProgress = pendingProgress === b.dataset.progress ? null : b.dataset.progress; dropPick(el); render(); }));
+  el.querySelectorAll("[data-progress]").forEach(b => b.addEventListener("click", () => { pendingProgress = pendingProgress === b.dataset.progress ? null : b.dataset.progress; openHours.delete(pendingProgress); dropPick(el); render(); }));
   const pf = $("[data-progress-form]", el);
   if (pf) {
     const key = pf.dataset.progressForm, fields = [...pf.querySelectorAll("select, input")];
